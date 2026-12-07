@@ -483,7 +483,7 @@
             </button>
           </div>
 
-          <p class="upload-note">বাংলা Whisper মডেল (whisper-small-bn, ~278 MB) শুধু প্রথমবার একবার ডাউনলোড হয় — নামা শেষ হলেই ফোনে থেকে যায়, এরপর অ্যাপ খুললেই শুধু "Model ready" দেখাবে, আর কখনো ডাউনলোড হবে না। তারপর থেকে সম্পূর্ণ ফ্রি।</p>
+          <p class="upload-note">বাংলা Whisper মডেল (whisper-small-bn, ~278 MB) শুধু প্রথমবার একবার ডাউনলোড হয় — নামা শেষ হলেই ফোনে থেকে যায়, এরপর অ্যাপ খুললেই শুধু "মডেল তৈরি" দেখাবে, আর কখনো ডাউনলোড হবে না। তারপর থেকে সম্পূর্ণ ফ্রি।</p>
 
           <div class="model-status" id="modelStatus" role="status">
             <div class="ms-head">
@@ -499,7 +499,7 @@
           </div>
           <div class="model-ready" id="modelReady" style="display:none">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.801 10A10 10 0 1 1 17 3.335"/><path d="m9 11 3 3L22 4"/></svg>
-            Model ready — upload করলেই সাথে সাথে কাজ শুরু হবে
+            মডেল তৈরি
           </div>
 
           <div class="upload-progress" id="uploadProgress" aria-live="polite">
@@ -1044,6 +1044,8 @@
       modelReady = $("modelReady"), modelRetry = $("modelRetry");
   var modelState = "idle";
   var modelShowTimer = null;
+  var modelShownPct = 0;       // highest % displayed — the bar never runs backwards
+  var modelDownloadSeen = false; // a real (<100%) download event was seen this load
 
   /* "Model downloaded" memory: the moment a download fully finishes, that
      fact is saved on this device (localStorage flag). On every later open
@@ -1195,15 +1197,15 @@
   function onModelMessage(ev){
     var m = ev.data || {};
     if (m.type === "progress") {
-      if (m.stage === "download") setModelProgress(m.pct);
+      if (m.stage === "download") setModelProgress(m);
       else setModelProgress(null);
     } else if (m.type === "ready") {
-      setModelReady();
+      finishModelDownload();
     } else if (m.type === "preload-error" || m.type === "error") {
       setModelError(m.message);
     }
   }
-  function setModelProgress(pct){
+  function setModelProgress(info){
     if (modelState === "ready") return;
     // A past download already finished and is on record: the download
     // banner must never come back, whatever progress events arrive now
@@ -1213,10 +1215,48 @@
     modelState = "loading";
     modelStatus.classList.remove("error");
     modelRetry.style.display = "none";
-    modelStatusText.textContent = "বাংলা Whisper মডেল ডাউনলোড হচ্ছে (~278 MB) — একবার নামলেই পরের বার আর নামাতে হবে না";
-    if (typeof pct === "number") {
-      modelFill.style.width = Math.max(0, Math.min(100, pct)) + "%";
-      modelPct.textContent = Math.round(pct) + "%";
+    var pct = (info && typeof info.pct === "number") ? info.pct : null;
+    if (pct === null) {
+      // No honest % yet (the big weight files have not started): say what
+      // is happening, without a number that would have to be taken back.
+      modelStatusText.textContent = (info && info.file)
+        ? "মডেল ডাউনলোড হচ্ছে — " + info.file + " নামছে (~278 MB)"
+        : "বাংলা Whisper মডেল ডাউনলোড হচ্ছে (~278 MB) — একবার নামলেই পরের বার আর নামাতে হবে না";
+    } else {
+      if (pct < 100) modelDownloadSeen = true;
+      // The worker's % is byte-weighted (real bytes down out of the real
+      // total), so it honestly runs 1% → 100%. Display it monotonically:
+      // never below 1% while downloading, never backwards, and 100% only
+      // when every byte is really down. Bytes already in the browser
+      // cache count as downloaded from the first event, so a refresh
+      // continues from the true remaining amount instead of restarting.
+      var shown = Math.max(modelShownPct, Math.min(100, Math.max(1, pct)));
+      modelShownPct = shown;
+      modelFill.style.width = shown + "%";
+      modelPct.textContent = Math.round(shown) + "%";
+      if (shown >= 100) {
+        modelStatusText.textContent = "ডাউনলোড শেষ — মডেল তৈরি হচ্ছে…";
+      } else {
+        var label = "মডেল ডাউনলোড হচ্ছে";
+        if (info.file) label += " — " + info.file + " নামছে";
+        if (typeof info.loadedBytes === "number" && typeof info.totalBytes === "number" && info.totalBytes > 0) {
+          label += " · " + Math.round(info.loadedBytes / 1048576) + " MB / " +
+                   Math.round(info.totalBytes / 1048576) + " MB নামেছে";
+        } else {
+          label += " (~278 MB)";
+        }
+        modelStatusText.textContent = label;
+      }
+    }
+    if (pct !== null && pct >= 100) {
+      // Download complete. If a real download was seen, show "ডাউনলোড শেষ"
+      // right away — the ready message that follows removes the bar and
+      // leaves only the ✓ "মডেল তৈরি" pill. If no byte was actually
+      // downloaded (every file came straight from the cache), the banner
+      // never appears at all.
+      if (modelShowTimer) { clearTimeout(modelShowTimer); modelShowTimer = null; }
+      if (modelDownloadSeen && !isTranscribing) modelStatus.classList.add("show");
+      return;
     }
     // Delay showing the banner a moment: when the model is already cached
     // the load finishes almost instantly and no banner ever appears.
@@ -1226,6 +1266,25 @@
         if (modelState === "loading" && !isTranscribing) modelStatus.classList.add("show");
       }, 700);
     }
+  }
+  function finishModelDownload(){
+    // The worker's "ready" is the one true end of the download. If a real
+    // download was on screen, complete the bar honestly — 100% and
+    // "ডাউনলোড শেষ" — for a beat, then remove it and leave only the
+    // ✓ "মডেল তৈরি" pill. If nothing was actually downloaded (all files
+    // came from the cache), go straight to the pill: no bar, no fanfare,
+    // and nothing about it is ever announced again on later opens.
+    if (modelState !== "loading" || !modelDownloadSeen || modelFlagGet()) {
+      setModelReady();
+      return;
+    }
+    modelState = "ready"; // late progress events must not revive the bar
+    if (modelShowTimer) { clearTimeout(modelShowTimer); modelShowTimer = null; }
+    modelFill.style.width = "100%";
+    modelPct.textContent = "100%";
+    modelStatusText.textContent = "ডাউনলোড শেষ";
+    if (!isTranscribing) modelStatus.classList.add("show");
+    setTimeout(setModelReady, 900);
   }
   function setModelReady(){
     modelState = "ready";
@@ -1249,6 +1308,8 @@
   }
   function resetModelState(){
     modelState = "idle";
+    modelShownPct = 0;
+    modelDownloadSeen = false;
     if (modelShowTimer) { clearTimeout(modelShowTimer); modelShowTimer = null; }
     modelStatus.classList.remove("show");
     modelStatus.classList.remove("error");

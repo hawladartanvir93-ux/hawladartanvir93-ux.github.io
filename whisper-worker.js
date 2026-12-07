@@ -16,7 +16,12 @@
      { type: "ready" }  — model fully loaded (posted after a preload, and
                           again when a transcribe job finds the model loaded)
      { type: "preload-error", message }
-     { type: "progress", stage: "download", file: "…", pct: 0..100 }
+     { type: "progress", stage: "download", file: "…", pct: 0..99 | null,
+       loadedBytes, totalBytes }  — pct is byte-weighted over all files:
+       sum(bytes downloaded) / sum(bytes total), so cached files count as
+       already downloaded; null until the ONNX weights start (no honest
+       total before that), capped at 99 — the "ready" message is what
+       announces the finished 100%
      { type: "progress", stage: "transcribe", chunk: n, total: N, pct: 0..100 }
      { type: "segments", segments: [{start, end, text}], chunk, total, pct, duration }
      { type: "done", duration }
@@ -67,7 +72,31 @@ function loadModule() {
 
 function getTranscriber() {
   if (transcriberPromise) return transcriberPromise;
-  var fileProgress = {};
+  /* Byte-weighted download progress. transformers.js reports, for every
+     model file, how many bytes have actually arrived (loaded) out of that
+     file's real size (total). The reported percentage is
+     sum(loaded) / sum(total) across ALL files — never an average of
+     per-file percentages. The old average jumped to ~72% instantly
+     because the tiny config/tokenizer files (cached or a few KB) hit 100%
+     at once while the ~278 MB of ONNX weights had barely started, and it
+     restarted near 70% on every refresh for the same reason. With bytes,
+     a file already in the browser cache reports loaded == total the
+     moment it is read, so after a refresh those bytes count as already
+     downloaded and the bar continues from the true remaining amount. */
+  var fileBytes = {}; // file -> { loaded: bytes, total: bytes (0 = unknown yet) }
+  var weightsSeen = false; // an ONNX weight file (the bulk of the bytes) has started
+  function overallProgress() {
+    var loaded = 0, total = 0;
+    Object.keys(fileBytes).forEach(function (k) {
+      var f = fileBytes[k];
+      if (f.total > 0) {
+        loaded += Math.min(f.loaded, f.total);
+        total += f.total;
+      }
+    });
+    if (total <= 0) return null;
+    return { pct: (loaded / total) * 100, loaded: loaded, total: total };
+  }
   transcriberPromise = loadModule().then(function (mod) {
     // Bengali Whisper small model (~278 MB) hosted on Hugging Face —
     // replaces the old Xenova/whisper-tiny. Its leftover cache entries
@@ -75,17 +104,45 @@ function getTranscriber() {
     return mod.pipeline("automatic-speech-recognition", "tanvir-voice2json/whisper-small-bn-onnx", {
       progress_callback: function (data) {
         if (!data || !data.file) return;
+        // The ONNX weights are almost all of the model's bytes, and the
+        // small config/tokenizer files load BEFORE them. Until a weight
+        // file has started there is no honest total yet, so no percentage
+        // is reported (pct: null) — otherwise the bar would sit near 100%
+        // on a few downloaded MB and crash back down when the weights
+        // begin, which reads exactly like "the download restarted".
+        if (/\.onnx($|\?)/.test(data.file)) weightsSeen = true;
+        var entry = fileBytes[data.file];
+        if (!entry) entry = fileBytes[data.file] = { loaded: 0, total: 0 };
         if (data.status === "progress") {
-          fileProgress[data.file] = data.progress || 0;
-          var keys = Object.keys(fileProgress);
-          var avg = keys.reduce(function (a, k) { return a + fileProgress[k]; }, 0) / keys.length;
-          self.postMessage({
-            type: "progress", stage: "download",
-            file: data.file.split("/").pop(), pct: avg
-          });
+          if (typeof data.total === "number" && data.total > 0) entry.total = data.total;
+          if (typeof data.loaded === "number") {
+            entry.loaded = data.loaded;
+          } else if (entry.total > 0 && typeof data.progress === "number") {
+            // Percentage-only event: derive the bytes from the known total.
+            entry.loaded = (data.progress / 100) * entry.total;
+          }
         } else if (data.status === "done") {
-          fileProgress[data.file] = 100;
+          if (entry.total > 0) entry.loaded = entry.total;
+          else if (entry.loaded > 0) entry.total = entry.loaded;
+        } else {
+          return; // "initiate" and friends carry no byte counts yet
         }
+        var base = data.file.split("/").pop();
+        if (!weightsSeen) {
+          self.postMessage({ type: "progress", stage: "download", file: base, pct: null });
+          return;
+        }
+        var o = overallProgress();
+        if (!o) return;
+        self.postMessage({
+          type: "progress", stage: "download",
+          file: base,
+          // Capped at 99: a bare byte ratio can touch 100 early while a
+          // later file has not started yet. 100% is announced only by the
+          // "ready" message, posted when the pipeline is fully built —
+          // that is the moment the download is truly finished.
+          pct: Math.min(99, o.pct), loadedBytes: o.loaded, totalBytes: o.total
+        });
       }
     });
   }).catch(function (err) {
