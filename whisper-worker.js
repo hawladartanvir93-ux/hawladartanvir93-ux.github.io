@@ -16,12 +16,17 @@
      { type: "ready" }  — model fully loaded (posted after a preload, and
                           again when a transcribe job finds the model loaded)
      { type: "preload-error", message }
-     { type: "progress", stage: "download", file: "…", pct: 0..99 | null,
-       loadedBytes, totalBytes }  — pct is byte-weighted over all files:
-       sum(bytes downloaded) / sum(bytes total), so cached files count as
-       already downloaded; null until the ONNX weights start (no honest
-       total before that), capped at 99 — the "ready" message is what
-       announces the finished 100%
+     { type: "progress", stage: "download", file: "…", pct: 1..99 | null,
+       loadedBytes, totalBytes }  — pct is byte-weighted over THIS
+       session only: a file that is already fully in the cache at first
+       sight (loaded == total) counts in neither the numerator nor the
+       denominator, so loadedBytes/totalBytes are the bytes actually
+       downloading now out of the bytes that actually had to download
+       now. With a real download pending the bar runs 1% → 99% and the
+       "ready" message announces the finished 100%; when nothing needs
+       downloading, no download progress event is posted at all — the
+       worker goes straight to "ready". pct is null until the ONNX
+       weights start (no honest total before that).
      { type: "progress", stage: "transcribe", chunk: n, total: N, pct: 0..100 }
      { type: "segments", segments: [{start, end, text}], chunk, total, pct, duration }
      { type: "done", duration }
@@ -72,26 +77,31 @@ function loadModule() {
 
 function getTranscriber() {
   if (transcriberPromise) return transcriberPromise;
-  /* Byte-weighted download progress. transformers.js reports, for every
-     model file, how many bytes have actually arrived (loaded) out of that
-     file's real size (total). The reported percentage is
-     sum(loaded) / sum(total) across ALL files — never an average of
-     per-file percentages. The old average jumped to ~72% instantly
-     because the tiny config/tokenizer files (cached or a few KB) hit 100%
-     at once while the ~278 MB of ONNX weights had barely started, and it
-     restarted near 70% on every refresh for the same reason. With bytes,
-     a file already in the browser cache reports loaded == total the
-     moment it is read, so after a refresh those bytes count as already
-     downloaded and the bar continues from the true remaining amount. */
-  var fileBytes = {}; // file -> { loaded: bytes, total: bytes (0 = unknown yet) }
+  /* Session-based byte progress. transformers.js reports, for every
+     model file, how many bytes have arrived (loaded) out of that file's
+     real size (total). Only the bytes downloading in THIS session count:
+     the first time a file is seen with byte counts, its loaded value is
+     remembered as the baseline, and a file already fully cached at that
+     first sight (loaded == total) is excluded from BOTH sides of the
+     totals. So the bar honestly runs 1% → 99% over just the bytes still
+     to fetch (e.g. only the 195 MB decoder after an interrupted first
+     download), loadedBytes/totalBytes say exactly how much came down
+     this time out of how much had to, and when nothing is left to
+     download no progress event is posted at all — "ready" follows
+     directly. (The old all-files accounting restarted near 70% on every
+     refresh, because the tiny cached config files counted as done while
+     the big weights had not even started.) */
+  var fileBytes = {}; // file -> { loaded, total, firstLoaded, judged, cached }
   var weightsSeen = false; // an ONNX weight file (the bulk of the bytes) has started
   function overallProgress() {
     var loaded = 0, total = 0;
     Object.keys(fileBytes).forEach(function (k) {
       var f = fileBytes[k];
-      if (f.total > 0) {
-        loaded += Math.min(f.loaded, f.total);
-        total += f.total;
+      if (f.cached) return; // fully cached at first sight: counts neither side
+      var t = f.total - f.firstLoaded;
+      if (t > 0) {
+        total += t;
+        loaded += Math.max(0, Math.min(f.loaded - f.firstLoaded, t));
       }
     });
     if (total <= 0) return null;
@@ -112,7 +122,9 @@ function getTranscriber() {
         // begin, which reads exactly like "the download restarted".
         if (/\.onnx($|\?)/.test(data.file)) weightsSeen = true;
         var entry = fileBytes[data.file];
-        if (!entry) entry = fileBytes[data.file] = { loaded: 0, total: 0 };
+        if (!entry) {
+          entry = fileBytes[data.file] = { loaded: 0, total: 0, firstLoaded: 0, judged: false, cached: false };
+        }
         if (data.status === "progress") {
           if (typeof data.total === "number" && data.total > 0) entry.total = data.total;
           if (typeof data.loaded === "number") {
@@ -127,6 +139,16 @@ function getTranscriber() {
         } else {
           return; // "initiate" and friends carry no byte counts yet
         }
+        // First byte-bearing sight of this file fixes its session
+        // baseline. A file already complete at that moment came straight
+        // from the cache: nothing is downloading for it, so it posts no
+        // progress event and counts in neither session total.
+        if (!entry.judged && entry.total > 0) {
+          entry.judged = true;
+          entry.firstLoaded = entry.loaded;
+          if (entry.loaded >= entry.total) entry.cached = true;
+        }
+        if (entry.cached) return;
         var base = data.file.split("/").pop();
         if (!weightsSeen) {
           self.postMessage({ type: "progress", stage: "download", file: base, pct: null });

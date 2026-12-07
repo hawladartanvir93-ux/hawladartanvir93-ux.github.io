@@ -1105,10 +1105,32 @@
       return Promise.all(jobs);
     }).then(markDone).catch(markDone);
   }
+  /* The exact files the whisper-small-bn-onnx model consists of. The
+     cache check below is strict on purpose: EVERY one of these files
+     must be present in Cache Storage, matched by file name — a single
+     missing file means the model is NOT downloaded. (The old check
+     accepted "≥3 files + any .onnx", which called an interrupted
+     download "ready" when only the small config/tokenizer files were
+     cached and the 195 MB decoder was still missing.) */
+  var MODEL_FILES = [
+    "added_tokens.json",
+    "config.json",
+    "generation_config.json",
+    "merges.txt",
+    "onnx/decoder_model_merged_quantized.onnx",
+    "onnx/encoder_model_quantized.onnx",
+    "preprocessor_config.json",
+    "special_tokens_map.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "vocab.json"
+  ];
   function checkModelInCache(){
-    // Resolves true  = the model files are verifiably in the browser cache,
-    //         false = they are definitely not there (never downloaded, or
-    //                 the cache was cleared / only partially downloaded),
+    // Resolves true  = every one of the model's files is verifiably in
+    //                 the browser cache,
+    //         false = at least one file is missing (never downloaded,
+    //                 the cache was cleared, or a download was
+    //                 interrupted part-way),
     //         null  = the cache cannot be inspected in this browser.
     if (!("caches" in window) || !window.caches) return Promise.resolve(null);
     return window.caches.keys().then(function(names){
@@ -1116,17 +1138,15 @@
         return window.caches.open(name).then(function(cache){
           return cache.keys();
         }).then(function(reqs){
-          var files = 0, hasWeights = false;
+          var found = {};
           (reqs || []).forEach(function(r){
-            if (r && r.url && r.url.indexOf(MODEL_ID_MARK) !== -1) {
-              files++;
-              if (/\.onnx($|\?)/.test(r.url)) hasWeights = true;
-            }
+            if (!r || !r.url || r.url.indexOf(MODEL_ID_MARK) === -1) return;
+            var path = r.url.split("?")[0];
+            MODEL_FILES.forEach(function(f){
+              if (path.slice(-(f.length + 1)) === "/" + f) found[f] = true;
+            });
           });
-          // Fully downloaded means the ONNX weights are present together
-          // with the config/tokenizer files — a partial cache left behind
-          // by an interrupted download does not count as downloaded.
-          return hasWeights && files >= 3;
+          return MODEL_FILES.every(function(f){ return found[f] === true; });
         }).catch(function(){ return false; });
       });
       return Promise.all(jobs).then(function(res){
@@ -1206,6 +1226,10 @@
     }
   }
   function setModelProgress(info){
+    // A real download progress event and the "Model ready" pill never
+    // share the screen: the moment downloading is actually happening,
+    // the pill goes away immediately.
+    if (info) modelReady.style.display = "none";
     if (modelState === "ready") return;
     // A past download already finished and is on record: the download
     // banner must never come back, whatever progress events arrive now
@@ -1224,12 +1248,12 @@
         : "বাংলা Whisper মডেল ডাউনলোড হচ্ছে (~278 MB) — একবার নামলেই পরের বার আর নামাতে হবে না";
     } else {
       if (pct < 100) modelDownloadSeen = true;
-      // The worker's % is byte-weighted (real bytes down out of the real
-      // total), so it honestly runs 1% → 100%. Display it monotonically:
-      // never below 1% while downloading, never backwards, and 100% only
-      // when every byte is really down. Bytes already in the browser
-      // cache count as downloaded from the first event, so a refresh
-      // continues from the true remaining amount instead of restarting.
+      // The worker's % counts only the bytes downloading in THIS
+      // session (files already fully cached are excluded from both
+      // sides), so it honestly runs 1% → 99% over what is really being
+      // fetched right now — and "ready" is what announces the finished
+      // 100%. Display it monotonically: never below 1% while
+      // downloading, and never backwards.
       var shown = Math.max(modelShownPct, Math.min(100, Math.max(1, pct)));
       modelShownPct = shown;
       modelFill.style.width = shown + "%";
@@ -1268,29 +1292,21 @@
     }
   }
   function finishModelDownload(){
-    // The worker's "ready" is the one true end of the download. If a real
-    // download was on screen, complete the bar honestly — 100% and
-    // "ডাউনলোড শেষ" — for a beat, then remove it and leave only the
-    // ✓ "মডেল তৈরি" pill. If nothing was actually downloaded (all files
-    // came from the cache), go straight to the pill: no bar, no fanfare,
-    // and nothing about it is ever announced again on later opens.
-    if (modelState !== "loading" || !modelDownloadSeen || modelFlagGet()) {
-      setModelReady();
-      return;
-    }
-    modelState = "ready"; // late progress events must not revive the bar
-    if (modelShowTimer) { clearTimeout(modelShowTimer); modelShowTimer = null; }
-    modelFill.style.width = "100%";
-    modelPct.textContent = "100%";
-    modelStatusText.textContent = "ডাউনলোড শেষ";
-    if (!isTranscribing) modelStatus.classList.add("show");
-    setTimeout(setModelReady, 900);
+    // The worker's "ready" is the one true end of the download: the bar
+    // goes away at once and only the ✓ "মডেল তৈরি" pill stays — the
+    // pill and the bar are never on screen together, and there is no
+    // "100% — hold" pause in between.
+    setModelReady();
   }
   function setModelReady(){
-    modelState = "ready";
-    // Remember the finished download on this device for good: from now on
-    // the app opens straight to this pill and never downloads again.
+    // Only a real "ready" from the worker (the full model actually
+    // loaded) earns the permanent "downloaded" record on this device.
+    // Showing the pill from a cache check alone never sets the flag.
     modelFlagSet();
+    showModelReadyPill();
+  }
+  function showModelReadyPill(){
+    modelState = "ready";
     if (modelShowTimer) { clearTimeout(modelShowTimer); modelShowTimer = null; }
     modelStatus.classList.remove("show");
     modelReady.style.display = "inline-flex";
@@ -1345,12 +1361,14 @@
     }).then(function(cached){
       if (modelState === "ready" || modelState === "loading") return;
       if (cached === true) {
-        modelFlagSet(); // heal the record if it was ever lost
-        setModelReady();
+        // Every model file is verifiably cached: show the pill only.
+        // The "downloaded" flag is NOT set here — it is set solely when
+        // the worker really sends "ready" after loading the full model.
+        showModelReadyPill();
         return;
       }
       if (cached === null && modelFlagGet()) {
-        setModelReady();
+        showModelReadyPill();
         return;
       }
       preloadModel();
@@ -1433,9 +1451,19 @@
         if (m.type === "ready") { setModelReady(); return; }
         if (m.type === "progress") {
           if (m.stage === "download") {
+            // One single download UI everywhere: the same Bengali label
+            // and the same session % / MB as the preload banner — and
+            // the "Model ready" pill hides the moment a real download
+            // progress event arrives, so pill and bar never coexist.
+            modelReady.style.display = "none";
+            var dlLabel = "মডেল ডাউনলোড হচ্ছে";
+            if (typeof m.loadedBytes === "number" && typeof m.totalBytes === "number" && m.totalBytes > 0) {
+              dlLabel += " — " + Math.round(m.loadedBytes / 1048576) + " MB / " +
+                         Math.round(m.totalBytes / 1048576) + " MB নামেছে";
+            }
             setProgress(
-              "Downloading Whisper model — " + (m.file || "model"),
-              m.pct,
+              dlLabel,
+              (typeof m.pct === "number") ? m.pct : null,
               "প্রথমবার মডেল ডাউনলোড হচ্ছে (~278 MB), একটু সময় লাগতে পারে। একবার নামলেই ব্রাউজারে থেকে যাবে — পরের বার আর নামাতে হবে না।"
             );
           } else if (m.stage === "transcribe") {
