@@ -25,7 +25,12 @@
        now. With a real download pending the bar runs 1% → 99% and the
        "ready" message announces the finished 100%; when nothing needs
        downloading, no download progress event is posted at all — the
-       worker goes straight to "ready". pct is null until the ONNX
+       worker goes straight to "ready". That silence is guaranteed
+       structurally: before the pipeline is built, the worker checks
+       Cache Storage itself, and when every model file is already
+       cached the progress callback is muted for the whole load, so a
+       byte read out of the cache can never be reported as a download.
+       pct is null until the ONNX
        weights start (no honest total before that).
      { type: "progress", stage: "transcribe", chunk: n, total: N, pct: 0..100 }
      { type: "segments", segments: [{start, end, text}], chunk, total, pct, duration }
@@ -42,6 +47,48 @@ var TF_WASM_BASE = "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dis
 
 var modPromise = null;
 var transcriberPromise = null;
+var fullyCachedAtStart = false;
+
+/* The exact files transformers.js requests for the model — the same
+   list the main thread's cache check uses. Resolves true only when
+   EVERY one of them is verifiably present in Cache Storage before the
+   pipeline is built; false when any file is missing, and false (never
+   an error) when the cache cannot be inspected from the worker — in
+   that case the per-file session byte accounting in the progress
+   callback decides what counts as a download, exactly as before. */
+var MODEL_ID_MARK = "whisper-small-bn-onnx";
+var MODEL_FILES = [
+  "config.json",
+  "generation_config.json",
+  "preprocessor_config.json",
+  "tokenizer.json",
+  "tokenizer_config.json",
+  "onnx/encoder_model_quantized.onnx",
+  "onnx/decoder_model_merged_quantized.onnx"
+];
+function checkModelFullyCached() {
+  if (typeof caches === "undefined" || !caches) return Promise.resolve(false);
+  return caches.keys().then(function (names) {
+    var jobs = names.map(function (name) {
+      return caches.open(name).then(function (cache) {
+        return cache.keys();
+      }).then(function (reqs) {
+        var found = {};
+        (reqs || []).forEach(function (r) {
+          if (!r || !r.url || r.url.indexOf(MODEL_ID_MARK) === -1) return;
+          var path = r.url.split("?")[0];
+          MODEL_FILES.forEach(function (f) {
+            if (path.slice(-(f.length + 1)) === "/" + f) found[f] = true;
+          });
+        });
+        return MODEL_FILES.every(function (f) { return found[f] === true; });
+      }).catch(function () { return false; });
+    });
+    return Promise.all(jobs).then(function (res) {
+      return res.indexOf(true) !== -1;
+    });
+  }).catch(function () { return false; });
+}
 
 function loadModule() {
   if (modPromise) return modPromise;
@@ -108,12 +155,27 @@ function getTranscriber() {
     return { pct: (loaded / total) * 100, loaded: loaded, total: total };
   }
   transcriberPromise = loadModule().then(function (mod) {
+    // Before the pipeline is built, find out whether this load has
+    // anything to download at all. If every model file is already in
+    // the browser cache, the pipeline build reads them out of the
+    // cache and NOT ONE byte comes down the network — so the progress
+    // callback below stays completely silent for the whole load (no
+    // download event of any kind, not even pct: null) and "ready"
+    // alone announces the finished load.
+    return checkModelFullyCached().then(function (fullyCached) {
+      fullyCachedAtStart = fullyCached;
+      return mod;
+    });
+  }).then(function (mod) {
     // Bengali Whisper small model (~278 MB) hosted on Hugging Face —
     // replaces the old Xenova/whisper-tiny. Its leftover cache entries
     // are deleted by the main thread (purgeOldTinyCache) on startup.
     return mod.pipeline("automatic-speech-recognition", "tanvir-voice2json/whisper-small-bn-onnx", {
       progress_callback: function (data) {
         if (!data || !data.file) return;
+        // Fully cached load: bytes read out of the cache are NOT a
+        // download — never report them as one.
+        if (fullyCachedAtStart) return;
         // The ONNX weights are almost all of the model's bytes, and the
         // small config/tokenizer files load BEFORE them. Until a weight
         // file has started there is no honest total yet, so no percentage

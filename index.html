@@ -1110,25 +1110,26 @@
       return Promise.all(jobs);
     }).then(markDone).catch(markDone);
   }
-  /* The exact files the whisper-small-bn-onnx model consists of. The
-     cache check below is strict on purpose: EVERY one of these files
-     must be present in Cache Storage, matched by file name — a single
-     missing file means the model is NOT downloaded. (The old check
+  /* The exact files transformers.js requests for the
+     whisper-small-bn-onnx model — this list is the library's own file
+     set, no more and no less. The cache check below is strict on
+     purpose: EVERY one of these files must be present in Cache
+     Storage, matched by file name — a single missing file means the
+     model is NOT downloaded. (Demanding any file the library never
+     downloads would make this check unpassable: the model could sit
+     fully cached on the phone and every open would still look like a
+     fresh download. The old, looser check had the opposite flaw — it
      accepted "≥3 files + any .onnx", which called an interrupted
      download "ready" when only the small config/tokenizer files were
      cached and the 195 MB decoder was still missing.) */
   var MODEL_FILES = [
-    "added_tokens.json",
     "config.json",
     "generation_config.json",
-    "merges.txt",
     "onnx/decoder_model_merged_quantized.onnx",
     "onnx/encoder_model_quantized.onnx",
     "preprocessor_config.json",
-    "special_tokens_map.json",
     "tokenizer.json",
-    "tokenizer_config.json",
-    "vocab.json"
+    "tokenizer_config.json"
   ];
   function checkModelInCache(){
     // Resolves true  = every one of the model's files is verifiably in
