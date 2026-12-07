@@ -1052,8 +1052,10 @@
      the app first verifies the model files are really still in the
      browser cache; when they are, no download is ever started again and
      the download banner never appears — only the small "Model ready"
-     pill. The flag alone never triggers a download either: it only ever
-     suppresses the banner, so a past success is never announced twice. */
+     pill. The flag is only a fallback for when the cache cannot be
+     inspected at all: it never suppresses a real download's progress
+     bar, and a strict check that fails — or a download that fails —
+     clears it, so a stale record can never hide a running download. */
   /* The model is now tanvir-voice2json/whisper-small-bn-onnx (~278 MB),
      replacing the old Xenova/whisper-tiny (~40 MB). The downloaded-flag
      key is versioned for the new model, so a finished tiny download is
@@ -1068,6 +1070,9 @@
   }
   function modelFlagSet(){
     try { window.localStorage.setItem(MODEL_FLAG_KEY, "1"); } catch (e) {}
+  }
+  function modelFlagClear(){
+    try { window.localStorage.removeItem(MODEL_FLAG_KEY); } catch (e) {}
   }
   function isOldModelUrl(url){
     if (!url) return false;
@@ -1231,11 +1236,10 @@
     // the pill goes away immediately.
     if (info) modelReady.style.display = "none";
     if (modelState === "ready") return;
-    // A past download already finished and is on record: the download
-    // banner must never come back, whatever progress events arrive now
-    // (e.g. a silent background re-fetch after the OS cleared the cache).
-    // Only a genuine failure may surface again — via the Retry button.
-    if (modelFlagGet()) return;
+    // Real download progress events always show the session bar
+    // (1% → 99%, then the ready tick) — whatever the "downloaded" flag
+    // says. The flag never suppresses a download that is genuinely
+    // running; it is only consulted when the cache cannot be inspected.
     modelState = "loading";
     modelStatus.classList.remove("error");
     modelRetry.style.display = "none";
@@ -1313,6 +1317,9 @@
   }
   function setModelError(msg){
     if (isTranscribing) return; // an active job reports its own errors
+    // A download that truly failed leaves no "downloaded" record behind:
+    // the flag is cleared so the next attempt starts from a clean slate.
+    modelFlagClear();
     modelState = "error";
     if (modelShowTimer) { clearTimeout(modelShowTimer); modelShowTimer = null; }
     modelReady.style.display = "none";
@@ -1351,7 +1358,8 @@
      no banner can appear. When the cache cannot be inspected but a past
      success is on record, trust the record the same way. Only a genuine
      cache miss falls through to the one real download in preloadModel()
-     (with the flag set it stays silent; the banner is for first runs). */
+     — and a miss clears any stale flag first, so that download's
+     session bar always shows. */
   function warmUpModel(){
     if (modelState === "ready" || modelState === "loading") return;
     // First sweep away any leftover whisper-tiny cache, then check for
@@ -1370,6 +1378,14 @@
       if (cached === null && modelFlagGet()) {
         showModelReadyPill();
         return;
+      }
+      if (cached === false) {
+        // The strict check proved the model is NOT fully on this device,
+        // so any "downloaded" record on it is stale (an older, looser
+        // check set it while files were still missing). Clear it before
+        // the real download starts, so the poisoned flag heals itself
+        // with nothing for the user to do.
+        modelFlagClear();
       }
       preloadModel();
     });
