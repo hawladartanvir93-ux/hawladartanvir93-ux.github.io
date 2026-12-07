@@ -1,0 +1,1897 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>Voice2JSON &amp; SRT Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --primary:#8B5CF6;
+    --accent:#06B6D4;
+    --success:#10B981;
+    --danger:#EF4444;
+    --warn:#EAB308;
+    --base:#0A0A0F;
+    --panel:#12121A;
+    --text:#F4F4F8;
+    --muted:#9CA3AF;
+    --faint:#6B7280;
+    --glass:rgba(255,255,255,.05);
+    --glass-border:rgba(255,255,255,.10);
+    --glow:0 0 40px rgba(139,92,246,.35);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;
+    font-family:'Inter',system-ui,sans-serif;
+    color:var(--text);
+    background:linear-gradient(160deg,#0A0A0F 0%,#0F0F1A 55%,#12121A 100%);
+    background-attachment:fixed;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,[role="button"],select,input:not([type="checkbox"],[type="radio"]){min-height:2.25rem}
+  button{font-family:inherit;cursor:pointer}
+  button:disabled{cursor:not-allowed;opacity:.45}
+  .mono{font-family:'JetBrains Mono',monospace}
+
+  .glass{
+    background:var(--glass);
+    border:1px solid var(--glass-border);
+    backdrop-filter:blur(20px);
+    -webkit-backdrop-filter:blur(20px);
+  }
+  .card{
+    background:var(--glass);
+    border:1px solid var(--glass-border);
+    backdrop-filter:blur(20px);
+    -webkit-backdrop-filter:blur(20px);
+    border-radius:16px;
+    padding:24px;
+    transition:box-shadow .3s ease,border-color .3s ease;
+  }
+  .card:hover{box-shadow:var(--glow)}
+  .gradient-text{
+    background:linear-gradient(90deg,var(--primary),var(--accent),#F472B6);
+    -webkit-background-clip:text;
+    background-clip:text;
+    color:transparent;
+  }
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    border-radius:12px;padding:10px 18px;font-size:14px;font-weight:600;
+    border:1px solid transparent;transition:all .25s ease;text-decoration:none;
+  }
+  .btn svg{width:16px;height:16px;flex:none}
+  .btn-primary{background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;border:none}
+  .btn-primary:hover:not(:disabled){box-shadow:var(--glow);transform:translateY(-1px)}
+  .btn-ghost{background:rgba(255,255,255,.05);border-color:var(--glass-border);color:var(--text)}
+  .btn-ghost:hover:not(:disabled){border-color:rgba(139,92,246,.5);box-shadow:var(--glow)}
+  .btn-danger{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.35);color:#FCA5A5}
+  .btn-danger:hover:not(:disabled){background:rgba(239,68,68,.22);box-shadow:0 0 30px rgba(239,68,68,.25)}
+
+  .scrollbar-thin::-webkit-scrollbar{width:6px;height:6px}
+  .scrollbar-thin::-webkit-scrollbar-track{background:transparent}
+  .scrollbar-thin::-webkit-scrollbar-thumb{background:rgba(139,92,246,.35);border-radius:99px}
+  .scrollbar-thin{scrollbar-width:thin;scrollbar-color:rgba(139,92,246,.35) transparent}
+
+  /* ---------- Header ---------- */
+  header{
+    position:sticky;top:0;z-index:50;
+    background:rgba(10,10,15,.72);
+    border-bottom:1px solid var(--glass-border);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  }
+  .header-inner{max-width:80rem;margin:0 auto;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .brand-icon{
+    width:44px;height:44px;flex:none;border-radius:12px;
+    background:linear-gradient(135deg,var(--primary),var(--accent));
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 0 24px rgba(139,92,246,.45);
+  }
+  .brand-icon svg{width:22px;height:22px;color:#fff}
+  .brand h1{font-size:17px;font-weight:700;margin:0;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brand p{margin:2px 0 0;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  .pro-badge{
+    display:inline-flex;align-items:center;gap:6px;flex:none;
+    background:linear-gradient(135deg,#F59E0B,#FDE68A);color:#451A03;
+    font-size:12px;font-weight:800;letter-spacing:.08em;
+    padding:7px 14px;border-radius:99px;box-shadow:0 0 24px rgba(245,158,11,.35);
+  }
+  .pro-badge svg{width:14px;height:14px}
+  .header-actions{display:flex;align-items:center;gap:8px;flex:none}
+  @media(max-width:560px){
+    .pro-badge{padding:7px 10px}
+    .brand p{display:none}
+  }
+
+  /* ---------- Layout ---------- */
+  main{max-width:80rem;margin:0 auto;padding:36px 20px 48px;width:100%}
+  .hero{text-align:center;margin-bottom:36px;animation:rise .6s ease both}
+  .hero h2{font-size:clamp(34px,6vw,54px);font-weight:800;margin:0 0 12px;letter-spacing:-.02em;line-height:1.1}
+  .hero p{color:var(--muted);font-size:16px;line-height:1.7;margin:0 auto;max-width:620px}
+  .hero .hero-byline{
+    margin:16px auto 0;max-width:720px;
+    font-size:clamp(20px,3.6vw,26px);line-height:1.45;font-weight:600;color:#E7E7EF;
+    letter-spacing:.01em;
+  }
+  .hero-byline .by-name{
+    font-weight:800;white-space:nowrap;
+    background:linear-gradient(92deg,#F59E0B 0%,#FBBF24 35%,#FDE68A 55%,#F59E0B 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 10px rgba(245,158,11,.55)) drop-shadow(0 0 26px rgba(251,191,36,.35));
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+  .grid{display:grid;grid-template-columns:1fr;gap:24px}
+  @media(min-width:1024px){
+    .grid{grid-template-columns:repeat(5,1fr)}
+    .col-left{grid-column:span 3}
+    .col-right{grid-column:span 2}
+  }
+  .col-left{display:flex;flex-direction:column;gap:24px;min-width:0}
+  .col-right{min-width:0}
+  .col-right .card{position:sticky;top:92px}
+
+  .card-head{display:flex;align-items:center;gap:10px;margin-bottom:20px}
+  .card-head svg{width:20px;height:20px;color:var(--primary)}
+  .card-head h3{font-size:16px;font-weight:700;margin:0}
+  .count-badge{
+    margin-left:auto;background:rgba(139,92,246,.18);color:#C4B5FD;
+    border:1px solid rgba(139,92,246,.35);
+    font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;
+  }
+  .status-dot{width:9px;height:9px;border-radius:50%;background:var(--faint);flex:none}
+  .status-dot.live{background:var(--danger);animation:blink 1.2s ease infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+  /* ---------- Recorder ---------- */
+  .recorder-body{display:flex;flex-direction:column;align-items:center;text-align:center}
+  .mic-wrap{position:relative;margin:8px 0 4px}
+  .mic-btn{
+    width:96px;height:96px;border-radius:50%;border:none;color:#fff;
+    background:linear-gradient(135deg,var(--primary),var(--accent));
+    box-shadow:0 0 40px rgba(139,92,246,.45);
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .25s ease,box-shadow .25s ease;position:relative;z-index:2;
+  }
+  .mic-btn svg{width:38px;height:38px}
+  .mic-btn:hover{transform:scale(1.05)}
+  .mic-btn.recording{background:linear-gradient(135deg,#EF4444,#F97316);box-shadow:0 0 44px rgba(239,68,68,.5)}
+  .ping{
+    position:absolute;inset:0;border-radius:50%;background:rgba(239,68,68,.4);
+    animation:ping 1.4s cubic-bezier(0,0,.2,1) infinite;display:none;z-index:1;
+  }
+  .mic-btn.recording ~ .ping{display:block}
+  @keyframes ping{0%{transform:scale(1);opacity:.7}80%,100%{transform:scale(1.65);opacity:0}}
+  .timer{font-family:'JetBrains Mono',monospace;font-size:30px;font-weight:600;margin:14px 0 4px;letter-spacing:.04em}
+  .rec-state{font-size:13px;color:var(--muted);margin:0 0 6px}
+  .rec-state.live{color:#FCA5A5;font-weight:600}
+
+  .waveform{display:flex;align-items:center;justify-content:center;gap:3px;height:44px;margin:10px 0 4px}
+  .waveform span{
+    width:4px;border-radius:99px;height:8px;
+    background:linear-gradient(180deg,var(--primary),var(--accent));
+    transition:height .2s ease;
+  }
+  .waveform.active span{animation:wave 1s ease-in-out infinite}
+  @keyframes wave{0%,100%{height:8px}50%{height:38px}}
+
+  .interim{
+    min-height:26px;font-style:italic;color:var(--accent);font-size:15px;
+    line-height:1.6;margin:8px 0 0;max-width:520px;
+  }
+  .unsupported{
+    display:none;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35);
+    color:#FCA5A5;border-radius:12px;padding:12px 16px;font-size:14px;line-height:1.6;margin-top:14px;
+  }
+  .controls{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:20px;width:100%}
+  select.lang{
+    background:rgba(255,255,255,.06);border:1px solid var(--glass-border);color:var(--text);
+    border-radius:12px;padding:10px 12px;font-size:14px;font-weight:500;font-family:inherit;
+  }
+  select.lang option{background:#12121A;color:#F4F4F8}
+  select.lang:disabled{opacity:.45}
+  .privacy{
+    margin:20px 0 0;font-size:12.5px;color:var(--faint);
+    display:flex;align-items:center;gap:6px;justify-content:center;flex-wrap:wrap;text-align:center;
+  }
+  .privacy svg{width:14px;height:14px;color:var(--success);flex:none}
+
+  /* ---------- Upload / Whisper ---------- */
+  .upload-note{font-size:12px;color:var(--faint);margin:12px auto 0;line-height:1.6;max-width:520px}
+  .upload-progress{
+    display:none;width:100%;margin-top:18px;text-align:left;
+    background:rgba(0,0,0,.3);border:1px solid var(--glass-border);
+    border-radius:12px;padding:14px 16px;
+  }
+  .upload-progress.show{display:block}
+  .up-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:13px;font-weight:600;margin-bottom:8px}
+  .up-head span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .up-pct{font-family:'JetBrains Mono',monospace;color:var(--accent);flex:none}
+  .up-bar{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+  .up-fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,var(--primary),var(--accent));transition:width .3s ease}
+  .up-note{font-size:12px;color:var(--muted);margin:8px 0 0;line-height:1.6}
+
+  /* ---------- Model preload status ---------- */
+  .model-status{
+    display:none;width:100%;margin-top:16px;text-align:left;
+    background:rgba(0,0,0,.3);border:1px solid var(--glass-border);
+    border-radius:12px;padding:12px 14px;
+  }
+  .model-status.show{display:block}
+  .ms-head{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;margin-bottom:8px}
+  .ms-head .ms-label{flex:1;min-width:0;line-height:1.5}
+  .ms-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;animation:blink 1.2s ease infinite}
+  .model-status.error .ms-dot{background:var(--danger);animation:none}
+  .model-status.error .up-bar{display:none}
+  .model-ready{
+    align-items:center;gap:7px;margin-top:14px;
+    background:rgba(16,185,129,.12);border:1px solid rgba(16,185,129,.35);color:#6EE7B7;
+    font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:99px;line-height:1.5;
+  }
+  .model-ready svg{width:14px;height:14px;flex:none}
+
+  /* ---------- Transcript ---------- */
+  .seg-list{max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+  .empty-state{text-align:center;padding:44px 16px;color:var(--muted)}
+  .empty-state svg{width:44px;height:44px;color:rgba(139,92,246,.5);margin-bottom:12px}
+  .empty-state p{margin:0;font-size:15px;line-height:1.7}
+  .seg{
+    border:1px solid var(--glass-border);border-radius:12px;padding:12px 14px;
+    background:rgba(255,255,255,.03);animation:segIn .35s ease both;
+    transition:border-color .25s ease;
+  }
+  .seg:hover{border-color:rgba(139,92,246,.3)}
+  @keyframes segIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  .seg-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+  .seg-time{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--accent)}
+  .seg-speaker{font-size:11.5px;font-weight:600;color:#C4B5FD;background:rgba(139,92,246,.15);padding:2px 8px;border-radius:99px}
+  .conf{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:auto}
+  .conf.high{background:rgba(16,185,129,.15);color:#34D399;border:1px solid rgba(16,185,129,.35)}
+  .conf.mid{background:rgba(234,179,8,.15);color:#FACC15;border:1px solid rgba(234,179,8,.35)}
+  .conf.low{background:rgba(239,68,68,.15);color:#F87171;border:1px solid rgba(239,68,68,.35)}
+  .seg-text{font-size:14px;line-height:1.65;margin:0;outline:none;border-radius:6px;padding:2px 4px;margin-left:-4px}
+  .seg-text:focus{background:rgba(139,92,246,.08);box-shadow:0 0 0 1px rgba(139,92,246,.4)}
+  .seg-hint{font-size:11px;color:var(--faint);margin-top:6px}
+
+  /* ---------- Export ---------- */
+  .tabs{display:flex;gap:6px;background:rgba(0,0,0,.35);border:1px solid var(--glass-border);border-radius:12px;padding:5px;margin-bottom:16px}
+  .tab{
+    flex:1;display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    border:none;background:transparent;color:#9CA3AF;font-size:13.5px;font-weight:600;
+    padding:9px 6px;border-radius:9px;transition:all .25s ease;
+  }
+  .tab svg{width:15px;height:15px}
+  .tab:hover{color:#fff}
+  .tab.active{background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;box-shadow:0 0 22px rgba(139,92,246,.4)}
+  pre.preview{
+    background:rgba(0,0,0,.4);border:1px solid var(--glass-border);border-radius:12px;
+    font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.65;
+    padding:16px;max-height:380px;overflow:auto;margin:0;white-space:pre-wrap;word-break:break-word;
+    color:#D1D5DB;
+  }
+  .export-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+  .export-note{font-size:12px;color:var(--faint);text-align:center;margin:16px 0 0;line-height:1.6}
+  .stats-row{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+  .stat{
+    flex:1;min-width:80px;background:rgba(255,255,255,.04);border:1px solid var(--glass-border);
+    border-radius:12px;padding:10px 12px;text-align:center;
+  }
+  .stat b{display:block;font-size:17px;font-family:'JetBrains Mono',monospace;font-weight:600}
+  .stat span{font-size:11px;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+
+  /* ---------- History ---------- */
+  .history-entry-btn{
+    display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+    padding:16px 18px;border-radius:16px;cursor:pointer;
+    background:var(--glass);border:1px solid var(--glass-border);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    color:var(--text);font-family:inherit;transition:border-color .25s ease,box-shadow .25s ease,background .25s ease;
+  }
+  .history-entry-btn:hover{border-color:rgba(139,92,246,.5);box-shadow:var(--glow)}
+  .history-entry-btn .he-icon{
+    width:42px;height:42px;flex:none;border-radius:12px;
+    background:rgba(139,92,246,.16);border:1px solid rgba(139,92,246,.35);
+    display:flex;align-items:center;justify-content:center;color:#C4B5FD;
+  }
+  .history-entry-btn .he-icon svg{width:20px;height:20px}
+  .history-entry-btn .he-main{flex:1;min-width:0}
+  .history-entry-btn .he-title{font-size:16px;font-weight:700;line-height:1.25;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .history-entry-btn .he-sub{display:block;font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.5}
+  .history-entry-btn .he-count{
+    background:rgba(139,92,246,.25);border:1px solid rgba(139,92,246,.4);color:#DDD6FE;
+    font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;font-family:'JetBrains Mono',monospace;
+  }
+  .history-entry-btn .he-chev{width:20px;height:20px;flex:none;color:var(--muted)}
+
+  /* ---------- History screen (separate view) ---------- */
+  .history-screen{max-width:48rem;margin:0 auto;padding:28px 20px 56px;width:100%;animation:rise .35s ease both}
+  .history-screen[hidden]{display:none}
+  .hs-top{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+  .hs-back{
+    display:inline-flex;align-items:center;gap:7px;flex:none;
+    background:rgba(255,255,255,.05);border:1px solid var(--glass-border);color:var(--text);
+    border-radius:12px;padding:9px 14px;font-size:14px;font-weight:600;
+    transition:border-color .25s ease,box-shadow .25s ease;
+  }
+  .hs-back:hover{border-color:rgba(139,92,246,.5);box-shadow:var(--glow)}
+  .hs-back svg{width:17px;height:17px}
+  .hs-top h2{font-size:26px;font-weight:800;margin:0;letter-spacing:-.01em}
+  .hs-sub{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+  .hs-sub .hs-count-text{font-size:13.5px;color:var(--muted)}
+  .history-list{display:flex;flex-direction:column;gap:10px}
+  .history-item{
+    display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;
+    border:1px solid var(--glass-border);border-radius:12px;padding:14px 16px;
+    background:rgba(255,255,255,.03);color:var(--text);font-family:inherit;
+    transition:border-color .25s ease,background .25s ease;cursor:pointer;
+  }
+  .history-item:hover{border-color:rgba(139,92,246,.45);background:rgba(139,92,246,.06)}
+  .history-item.active{border-color:rgba(6,182,212,.55);background:rgba(6,182,212,.07)}
+  .history-main{flex:1;min-width:0}
+  .history-preview{
+    font-size:14.5px;font-weight:600;line-height:1.55;margin:0 0 7px;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  }
+  .history-meta{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--muted);line-height:1.5}
+  .history-meta span{display:inline-flex;align-items:center;gap:5px}
+  .history-meta svg{width:13px;height:13px;color:var(--accent);flex:none}
+  .history-open-hint{font-size:11.5px;color:var(--accent);font-weight:600;margin-top:7px}
+  .history-del{
+    flex:none;width:38px;height:38px;min-height:38px;border-radius:10px;
+    display:inline-flex;align-items:center;justify-content:center;
+    background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:#FCA5A5;
+    transition:background .25s ease;
+  }
+  .history-del:hover{background:rgba(239,68,68,.25)}
+  .history-del svg{width:16px;height:16px}
+  .history-note{font-size:12px;color:var(--faint);text-align:center;margin:16px 0 0;line-height:1.6}
+  .history-clear-all{margin-left:auto}
+
+  /* ---------- Footer ---------- */
+  footer{border-top:1px solid var(--glass-border);padding:28px 20px 36px;text-align:center}
+  footer p{margin:4px 0;font-size:14px;color:var(--muted)}
+  footer .small{font-size:12.5px;color:var(--faint)}
+
+  /* ---------- Toast ---------- */
+  #toast{
+    position:fixed;bottom:24px;left:50%;transform:translate(-50%,30px) scale(.92);
+    z-index:100;opacity:0;pointer-events:none;transition:all .35s cubic-bezier(.2,.9,.3,1.2);
+    display:flex;align-items:center;gap:10px;max-width:calc(100vw - 32px);
+    background:rgba(18,18,26,.9);border:1px solid var(--glass-border);
+    backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+    border-radius:14px;padding:13px 18px;font-size:14px;font-weight:500;
+    box-shadow:0 12px 40px rgba(0,0,0,.55);
+  }
+  #toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
+  #toast svg{width:19px;height:19px;flex:none}
+  #toast.success svg{color:var(--success)}
+  #toast.error svg{color:var(--danger)}
+  #toast.info svg{color:var(--accent)}
+
+  /* ---------- Confirm modal ---------- */
+  .modal-backdrop{
+    position:fixed;inset:0;background:rgba(5,5,10,.7);z-index:90;
+    display:none;align-items:center;justify-content:center;padding:20px;
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+  }
+  .modal-backdrop.open{display:flex}
+  .modal{
+    background:#16161F;border:1px solid var(--glass-border);border-radius:16px;
+    padding:26px;max-width:380px;width:100%;text-align:center;
+    box-shadow:0 24px 60px rgba(0,0,0,.6);animation:rise .3s ease both;
+  }
+  .modal h4{margin:0 0 8px;font-size:17px}
+  .modal p{margin:0 0 20px;color:var(--muted);font-size:14px;line-height:1.6}
+  .modal-btns{display:flex;gap:10px;justify-content:center}
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.01ms !important;transition-duration:.01ms !important}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+      </div>
+      <div>
+        <h1>Voice2JSON &amp; SRT Studio</h1>
+        <p>by Your's Tanvir Vaya</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span class="pro-badge">
+        <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+        PRO
+      </span>
+    </div>
+  </div>
+</header>
+
+<main id="mainView">
+  <section class="hero">
+    <h2><span class="gradient-text">Voice</span> → JSON + SRT</h2>
+    <p>Record বা upload করো — transcript, JSON আর SRT একসাথে।</p>
+    <p class="hero-byline">Premium studio by <span class="by-name">Your's Tanvir Vaya</span></p>
+  </section>
+
+  <div class="grid">
+    <!-- LEFT -->
+    <div class="col-left">
+
+      <!-- Recorder -->
+      <section class="card" aria-label="Recorder">
+        <div class="card-head">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          <h3>Recorder</h3>
+          <span class="status-dot" id="statusDot" style="margin-left:auto"></span>
+          <span id="statusText" style="font-size:12.5px;color:var(--muted)">Ready</span>
+        </div>
+
+        <div class="recorder-body">
+          <div class="mic-wrap">
+            <button class="mic-btn" id="micBtn" aria-label="Start recording">
+              <svg id="micIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+              <svg id="stopIcon" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><rect width="14" height="14" x="5" y="5" rx="2"/></svg>
+            </button>
+            <span class="ping"></span>
+          </div>
+
+          <div class="timer" id="timer">00:00</div>
+          <p class="rec-state" id="recState">Tap the mic and start speaking</p>
+
+          <div class="waveform" id="waveform" aria-hidden="true"></div>
+
+          <p class="interim" id="interimText"></p>
+
+          <div class="unsupported" id="unsupportedMsg">
+            ⚠️ এই ব্রাউজারে Speech Recognition সাপোর্ট নেই। সেরা অভিজ্ঞতার জন্য <b>Google Chrome</b> বা <b>Microsoft Edge</b> ব্যবহার করো।
+          </div>
+
+          <div class="controls">
+            <select class="lang" id="langSelect" aria-label="Recognition language">
+              <option value="bn-BD" selected>বাংলা (Bangladesh)</option>
+              <option value="en-US">English (US)</option>
+              <option value="en-GB">English (UK)</option>
+              <option value="hi-IN">हिन्दी (India)</option>
+              <option value="es-ES">Español (España)</option>
+              <option value="fr-FR">Français (France)</option>
+              <option value="de-DE">Deutsch (Deutschland)</option>
+              <option value="ar-SA">العربية (Saudi Arabia)</option>
+              <option value="ja-JP">日本語 (Japan)</option>
+              <option value="zh-CN">中文 (China)</option>
+            </select>
+            <button class="btn btn-ghost" id="uploadBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+              Upload Audio
+            </button>
+            <input type="file" id="fileInput" accept="audio/*" hidden />
+            <button class="btn btn-danger" id="clearBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              Clear
+            </button>
+          </div>
+
+          <p class="upload-note">বাংলা Whisper মডেল (whisper-small-bn, ~278 MB) শুধু প্রথমবার একবার ডাউনলোড হয় — নামা শেষ হলেই ফোনে থেকে যায়, এরপর অ্যাপ খুললেই শুধু "Model ready" দেখাবে, আর কখনো ডাউনলোড হবে না। তারপর থেকে সম্পূর্ণ ফ্রি।</p>
+
+          <div class="model-status" id="modelStatus" role="status">
+            <div class="ms-head">
+              <span class="ms-dot"></span>
+              <span class="ms-label" id="modelStatusText">Whisper মডেল ডাউনলোড হচ্ছে…</span>
+              <span class="up-pct" id="modelPct"></span>
+            </div>
+            <div class="up-bar"><div class="up-fill" id="modelFill"></div></div>
+            <button class="btn btn-ghost" id="modelRetry" style="display:none;margin-top:10px">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
+              আবার চেষ্টা করো
+            </button>
+          </div>
+          <div class="model-ready" id="modelReady" style="display:none">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.801 10A10 10 0 1 1 17 3.335"/><path d="m9 11 3 3L22 4"/></svg>
+            Model ready — upload করলেই সাথে সাথে কাজ শুরু হবে
+          </div>
+
+          <div class="upload-progress" id="uploadProgress" aria-live="polite">
+            <div class="up-head"><span id="upLabel">Preparing…</span><span class="up-pct" id="upPct"></span></div>
+            <div class="up-bar"><div class="up-fill" id="upFill"></div></div>
+            <p class="up-note" id="upNote"></p>
+            <button class="btn btn-danger" id="cancelUploadBtn" style="margin-top:12px">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>
+              Cancel
+            </button>
+          </div>
+
+          <p class="privacy">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            All processing stays in your browser — by Your's Tanvir Vaya
+          </p>
+        </div>
+      </section>
+
+      <!-- History — entry option right below Recorder; opens its own screen -->
+      <div id="historySection">
+        <button class="history-entry-btn" id="historyToggleBtn">
+          <span class="he-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          </span>
+          <span class="he-main">
+            <span class="he-title">History <span class="he-count" id="historyCountBadge">0</span></span>
+            <span class="he-sub">সেইভ করা সব কাজ — চাপ দিলে History স্ক্রিন খুলবে</span>
+          </span>
+          <svg class="he-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <!-- Transcript -->
+      <section class="card" aria-label="Live transcript">
+        <div class="card-head">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 2h9.2A2.9 2.9 0 0 1 20 4.9v14.2A2.9 2.9 0 0 1 17.1 22H7.9A2.9 2.9 0 0 1 5 19.1V4.9A2.9 2.9 0 0 1 7.9 2Z" opacity="0"/><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <h3>Live Transcript</h3>
+          <span class="count-badge" id="segCount">0 segments</span>
+        </div>
+        <div class="seg-list scrollbar-thin" id="segList">
+          <div class="empty-state" id="emptyState">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <p>এখনো কিছু নেই। Record শুরু করো।</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="col-right">
+      <section class="card" aria-label="Export panel">
+        <div class="card-head">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <h3>Export</h3>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat"><b id="statSegs">0</b><span>Segments</span></div>
+          <div class="stat"><b id="statWords">0</b><span>Words</span></div>
+          <div class="stat"><b id="statDur">0:00</b><span>Duration</span></div>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-tab="json" role="tab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg>
+            JSON
+          </button>
+          <button class="tab" data-tab="srt" role="tab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2"/><path d="M7 15h4M7 11h2M13 11h4M15 15h2"/></svg>
+            SRT
+          </button>
+          <button class="tab" data-tab="txt" role="tab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+            TXT
+          </button>
+        </div>
+
+        <pre class="preview scrollbar-thin" id="preview"></pre>
+
+        <div class="export-btns">
+          <button class="btn btn-ghost" id="copyBtn" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+            Copy
+          </button>
+          <button class="btn btn-primary" id="downloadBtn" disabled>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            Download
+          </button>
+        </div>
+
+        <p class="export-note">Exported files tagged: generated_by: 'Your's Tanvir Vaya'</p>
+      </section>
+    </div>
+  </div>
+
+</main>
+
+<!-- History — separate screen, swapped in place of the main view -->
+<div class="history-screen" id="historyView" hidden>
+  <div class="hs-top">
+    <button class="hs-back" id="historyBackBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+      Back
+    </button>
+    <h2>History</h2>
+  </div>
+  <div class="hs-sub">
+    <span class="hs-count-text" id="historyCount">0 saved</span>
+    <button class="btn btn-danger history-clear-all" id="clearHistoryBtn" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      সব মুছে ফেলো
+    </button>
+  </div>
+  <div class="history-list" id="historyList"></div>
+  <p class="history-note">প্রতিটা কাজ শেষ হলেই নিজে নিজে এখানে সেইভ হয়ে যায়। যেকোনো একটায় চাপ দিলে ওই transcript মূল স্ক্রিনে খুলবে — লেখা দেখা, এডিট করা, JSON/SRT/TXT কপি ও ডাউনলোড করা যাবে।</p>
+</div>
+
+<footer>
+  <p>Crafted with ❤️ by <span class="gradient-text" style="font-weight:700">Your's Tanvir Vaya</span></p>
+  <p class="small">© 2025 Your's Tanvir Vaya — All Rights Reserved · Voice2JSON &amp; SRT Studio</p>
+</footer>
+
+<!-- Toast -->
+<div id="toast" role="status" aria-live="polite">
+  <span id="toastIcon"></span>
+  <span id="toastMsg"></span>
+</div>
+
+<!-- History confirm modal -->
+<div class="modal-backdrop" id="historyConfirmModal">
+  <div class="modal">
+    <h4 id="historyConfirmTitle">মুছে ফেলবে?</h4>
+    <p id="historyConfirmText">এটা History থেকে মুছে যাবে। এটা ফেরানো যাবে না।</p>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" id="cancelHistoryConfirm">Cancel</button>
+      <button class="btn btn-danger" id="confirmHistoryDelete">হ্যাঁ, মুছে ফেলো</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm modal -->
+<div class="modal-backdrop" id="confirmModal">
+  <div class="modal">
+    <h4>সব মুছে ফেলবে?</h4>
+    <p>পুরো transcript, timer আর সব segment মুছে যাবে। এটা ফেরানো যাবে না।</p>
+    <div class="modal-btns">
+      <button class="btn btn-ghost" id="cancelClear">Cancel</button>
+      <button class="btn btn-danger" id="confirmClear">হ্যাঁ, মুছে ফেলো</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- State ---------------- */
+  var state = {
+    isRecording: false,
+    segments: [],          // {start, end, text, confidence, speaker}
+    interimText: "",
+    language: "bn-BD",       // dropdown value: a BCP-47 code — default বাংলা (bn-BD)
+    lastLanguage: "bn-BD",   // last explicitly picked language
+    duration: 0,
+    activeTab: "json"
+  };
+
+  /* ---------------- DOM ---------------- */
+  var $ = function(id){ return document.getElementById(id); };
+  var micBtn = $("micBtn"), micIcon = $("micIcon"), stopIcon = $("stopIcon");
+  var timerEl = $("timer"), recState = $("recState"), statusDot = $("statusDot"), statusText = $("statusText");
+  var waveform = $("waveform"), interimEl = $("interimText"), langSelect = $("langSelect");
+  var segList = $("segList"), segCount = $("segCount");
+  var preview = $("preview"), copyBtn = $("copyBtn"), downloadBtn = $("downloadBtn");
+  var toastEl = $("toast"), toastMsg = $("toastMsg"), toastIcon = $("toastIcon");
+  var fileInput = $("fileInput");
+
+  /* Waveform bars */
+  for (var i = 0; i < 20; i++) {
+    var bar = document.createElement("span");
+    bar.style.animationDelay = (i * 0.07) + "s";
+    bar.style.animationDuration = (0.7 + (i % 5) * 0.13) + "s";
+    waveform.appendChild(bar);
+  }
+
+  /* ---------------- Toast ---------------- */
+  var toastTimer = null;
+  var ICONS = {
+    success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.801 10A10 10 0 1 1 17 3.335"/><path d="m9 11 3 3L22 4"/></svg>',
+    error:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',
+    info:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>'
+  };
+  function showToast(msg, type){
+    type = type || "info";
+    toastMsg.textContent = msg;
+    toastIcon.innerHTML = ICONS[type] || ICONS.info;
+    toastEl.className = "show " + type;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toastEl.className = ""; }, 3000);
+  }
+
+  /* ---------------- Time helpers ---------------- */
+  function pad(n, l){ return String(n).padStart(l || 2, "0"); }
+  function fmtClock(sec){
+    sec = Math.max(0, Math.floor(sec));
+    return pad(Math.floor(sec / 60)) + ":" + pad(sec % 60);
+  }
+  function fmtTime(sec){ // SRT: HH:MM:SS,mmm
+    sec = Math.max(0, sec);
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = Math.floor(sec % 60);
+    var ms = Math.round((sec - Math.floor(sec)) * 1000);
+    if (ms === 1000) { ms = 0; s += 1; }
+    return pad(h) + ":" + pad(m) + ":" + pad(s) + "," + pad(ms, 3);
+  }
+  function wrapText(text, max){
+    max = max || 42;
+    var words = String(text).split(/\s+/).filter(Boolean);
+    var lines = [], line = "";
+    words.forEach(function(w){
+      if (!line) { line = w; }
+      else if ((line + " " + w).length <= max) { line += " " + w; }
+      else { lines.push(line); line = w; }
+    });
+    if (line) lines.push(line);
+    return lines.join("\n");
+  }
+
+  /* ---------------- Generators ---------------- */
+  function wordCount(){
+    return state.segments.reduce(function(n, s){
+      return n + s.text.split(/\s+/).filter(Boolean).length;
+    }, 0);
+  }
+  function generateJSON(){
+    return {
+      meta: {
+        app: "Voice2JSON & SRT Studio",
+        generated_by: "Your's Tanvir Vaya",
+        language: state.language,
+        duration: Number(state.duration.toFixed(2)),
+        segment_count: state.segments.length,
+        word_count: wordCount(),
+        generated_at: new Date().toISOString(),
+        copyright: "© 2025 Your's Tanvir Vaya"
+      },
+      segments: state.segments.map(function(s, i){
+        return {
+          id: i + 1,
+          start: Number(s.start.toFixed(2)),
+          end: Number(s.end.toFixed(2)),
+          text: s.text,
+          confidence: Number(s.confidence.toFixed(2)),
+          speaker: s.speaker
+        };
+      })
+    };
+  }
+  function generateSRT(){
+    return state.segments.map(function(s, i){
+      return (i + 1) + "\n" + fmtTime(s.start) + " --> " + fmtTime(s.end) + "\n" + wrapText(s.text) + "\n";
+    }).join("\n");
+  }
+  function generateTXT(){
+    return state.segments.map(function(s){ return s.text; }).join("\n");
+  }
+  function currentOutput(){
+    if (state.activeTab === "json") return JSON.stringify(generateJSON(), null, 2);
+    if (state.activeTab === "srt") return generateSRT();
+    return generateTXT();
+  }
+
+  /* ---------------- Rendering ---------------- */
+  function confClass(c){ return c >= 0.85 ? "high" : (c >= 0.6 ? "mid" : "low"); }
+
+  function renderTranscript(){
+    segCount.textContent = state.segments.length + (state.segments.length === 1 ? " segment" : " segments");
+    if (!state.segments.length) {
+      segList.innerHTML = '<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:44px;height:44px;color:rgba(139,92,246,.5);margin-bottom:12px"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><p>এখনো কিছু নেই। Record শুরু করো।</p></div>';
+      return;
+    }
+    segList.innerHTML = "";
+    state.segments.forEach(function(s, idx){
+      var div = document.createElement("div");
+      div.className = "seg";
+      var meta = document.createElement("div");
+      meta.className = "seg-meta";
+      var t = document.createElement("span");
+      t.className = "seg-time";
+      t.textContent = fmtClock(s.start) + " → " + fmtClock(s.end);
+      var sp = document.createElement("span");
+      sp.className = "seg-speaker";
+      sp.textContent = s.speaker;
+      var cf = document.createElement("span");
+      cf.className = "conf " + confClass(s.confidence);
+      cf.textContent = Math.round(s.confidence * 100) + "%";
+      meta.appendChild(t); meta.appendChild(sp); meta.appendChild(cf);
+      var p = document.createElement("p");
+      p.className = "seg-text";
+      p.contentEditable = "true";
+      p.spellcheck = false;
+      p.textContent = s.text;
+      p.setAttribute("aria-label", "Edit segment " + (idx + 1));
+      p.addEventListener("input", function(){
+        state.segments[idx].text = p.textContent.trim();
+        renderExport(false);
+      });
+      p.addEventListener("blur", function(){
+        state.segments[idx].text = p.textContent.trim();
+        renderAll();
+        syncCurrentHistoryEntry();
+      });
+      var hint = document.createElement("div");
+      hint.className = "seg-hint";
+      hint.textContent = "Tap text to edit";
+      div.appendChild(meta); div.appendChild(p); div.appendChild(hint);
+      segList.appendChild(div);
+    });
+    segList.scrollTop = segList.scrollHeight;
+  }
+
+  function renderExport(rerenderTranscriptToo){
+    var empty = state.segments.length === 0;
+    preview.textContent = empty
+      ? "// Nothing to export yet\n// Record something first 🎤"
+      : currentOutput();
+    copyBtn.disabled = empty;
+    downloadBtn.disabled = empty;
+    $("statSegs").textContent = state.segments.length;
+    $("statWords").textContent = wordCount();
+    $("statDur").textContent = fmtClock(state.duration);
+    if (rerenderTranscriptToo) renderTranscript();
+  }
+  function renderAll(){ renderTranscript(); renderExport(false); }
+
+  /* ---------------- Timer ---------------- */
+  var timerInt = null, startStamp = 0, elapsedBefore = 0;
+  function startTimer(){
+    startStamp = performance.now();
+    timerInt = setInterval(function(){
+      state.duration = elapsedBefore + (performance.now() - startStamp) / 1000;
+      timerEl.textContent = fmtClock(state.duration);
+      $("statDur").textContent = fmtClock(state.duration);
+    }, 250);
+  }
+  function stopTimer(){
+    clearInterval(timerInt); timerInt = null;
+    if (startStamp) elapsedBefore = state.duration;
+  }
+  function resetTimer(){
+    stopTimer(); elapsedBefore = 0; state.duration = 0;
+    timerEl.textContent = "00:00"; $("statDur").textContent = "0:00";
+  }
+
+  /* ---------------- Speech Recognition ---------------- */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var recognition = null;
+  var wantRecording = false;   // user intent (survives auto-restart)
+  var sessionStartRef = 0;     // performance.now() at session start
+  var lastFinalEnd = -10;      // end time of last segment (for merging)
+
+  if (!SR) {
+    $("unsupportedMsg").style.display = "block";
+    micBtn.disabled = true;
+  }
+
+  function buildRecognition(){
+    var rec = new SR();
+    rec.continuous = true;
+    rec.interimResults = true;
+    // Speech Recognition needs a concrete language — always the picked
+    // one (default bn-BD). The Bengali Whisper model has no auto-detect.
+    rec.lang = state.language || state.lastLanguage || "bn-BD";
+
+    rec.onresult = function(event){
+      var interim = "";
+      for (var i = event.resultIndex; i < event.results.length; i++) {
+        var res = event.results[i];
+        var alt = res[0];
+        if (res.isFinal) {
+          var text = (alt.transcript || "").trim();
+          if (!text) continue;
+          var conf = (typeof alt.confidence === "number" && alt.confidence > 0) ? alt.confidence : 0.9;
+          var now = (performance.now() - sessionStartRef) / 1000;
+          var segStart = Math.max(0, now - 2.5);
+          var last = state.segments[state.segments.length - 1];
+          if (last && (segStart - lastFinalEnd) <= 1.2 && (now - lastFinalEnd) <= 1.2 + 2.5) {
+            // Merge consecutive finals within 1.2s window
+            last.text = (last.text + " " + text).trim();
+            last.end = now;
+            last.confidence = Math.max(last.confidence, conf);
+            lastFinalEnd = now;
+          } else {
+            state.segments.push({
+              start: segStart, end: now, text: text,
+              confidence: conf, speaker: "Speaker 1"
+            });
+            lastFinalEnd = now;
+          }
+          renderAll();
+          // Silently keep History in step while recording, so even an
+          // unexpected app close never loses the words captured so far.
+          saveToHistory("মাইক রেকর্ডিং", true);
+        } else {
+          interim += alt.transcript;
+        }
+      }
+      state.interimText = interim;
+      interimEl.textContent = interim;
+    };
+
+    rec.onerror = function(e){
+      if (e.error === "no-speech" || e.error === "aborted") return;
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        wantRecording = false;
+        setRecordingUI(false);
+        showToast("Microphone permission denied. Allow mic access and try again.", "error");
+        return;
+      }
+      showToast("Recognition error: " + e.error, "error");
+    };
+
+    rec.onend = function(){
+      if (wantRecording) {
+        // Continuous-mode workaround: restart automatically
+        try { rec.start(); } catch (err) { /* already running */ }
+      }
+    };
+    return rec;
+  }
+
+  function setRecordingUI(on){
+    state.isRecording = on;
+    micBtn.classList.toggle("recording", on);
+    micBtn.setAttribute("aria-label", on ? "Stop recording" : "Start recording");
+    micIcon.style.display = on ? "none" : "block";
+    stopIcon.style.display = on ? "block" : "none";
+    waveform.classList.toggle("active", on);
+    statusDot.classList.toggle("live", on);
+    statusText.textContent = on ? "Recording" : "Ready";
+    recState.textContent = on ? "Listening… speak now" : "Tap the mic and start speaking";
+    recState.classList.toggle("live", on);
+    langSelect.disabled = on;
+    if (!on) { interimEl.textContent = ""; state.interimText = ""; }
+  }
+
+  function startRecording(){
+    if (isTranscribing) { showToast("Wait for the upload transcription to finish first.", "info"); return; }
+    if (!SR) { showToast("Speech Recognition is not supported in this browser.", "error"); return; }
+    recognition = buildRecognition();
+    sessionStartRef = performance.now() - elapsedBefore * 1000;
+    wantRecording = true;
+    try {
+      recognition.start();
+      setRecordingUI(true);
+      startTimer();
+      showToast("Recording started — speak now", "success");
+    } catch (err) {
+      wantRecording = false;
+      showToast("Could not start the microphone.", "error");
+    }
+  }
+
+  function stopRecording(){
+    wantRecording = false;
+    if (recognition) { try { recognition.stop(); } catch (e) {} recognition = null; }
+    setRecordingUI(false);
+    stopTimer();
+    if (state.segments.length) {
+      showToast("Recording stopped — " + state.segments.length + " segment(s) captured", "info");
+      saveToHistory("মাইক রেকর্ডিং");
+    }
+  }
+
+  micBtn.addEventListener("click", function(){
+    if (state.isRecording) stopRecording(); else startRecording();
+  });
+
+  /* ---------------- Language preference ----------------
+     The dropdown choice is remembered on this device (same browser
+     storage History uses): pick বাংলা — or any language — once and it
+     stays selected across app restarts until changed again. বাংলা
+     (bn-BD) is the first-run default: the whisper-small-bn model does
+     NOT support auto-detect, so there is no "Auto" option anymore —
+     a language saved as "auto" by an older version migrates to bn-BD. */
+  var LANG_PREF_KEY = "voice2json_lang_pref_v1";
+  function isLangOption(v){
+    if (!v || v === "auto") return false;
+    for (var i = 0; i < langSelect.options.length; i++) {
+      if (langSelect.options[i].value === v) return true;
+    }
+    return false;
+  }
+  function persistLangPref(){
+    try {
+      window.localStorage.setItem(LANG_PREF_KEY, JSON.stringify({
+        sel: state.language, last: state.lastLanguage
+      }));
+    } catch (e) { /* storage full/blocked — the choice just won't persist */ }
+  }
+  function loadLangPref(){
+    var pref = null;
+    try { pref = JSON.parse(window.localStorage.getItem(LANG_PREF_KEY) || "null"); }
+    catch (e) { pref = null; }
+    if (pref) {
+      if (pref.last && isLangOption(pref.last)) {
+        state.lastLanguage = pref.last;
+      }
+      if (pref.sel && isLangOption(pref.sel)) state.language = pref.sel;
+    }
+    langSelect.value = state.language;
+    if (langSelect.value !== state.language) {
+      state.language = "bn-BD";
+      langSelect.value = "bn-BD";
+    }
+  }
+
+  langSelect.addEventListener("change", function(){
+    state.language = langSelect.value;
+    state.lastLanguage = state.language;
+    persistLangPref();
+    renderExport(false);
+    showToast("Language set to " + langSelect.options[langSelect.selectedIndex].text, "info");
+  });
+
+  /* ---------------- Upload (Whisper, in a Web Worker) ---------------- */
+  var uploadBtn = $("uploadBtn");
+  var upProgress = $("uploadProgress"), upLabel = $("upLabel"), upPct = $("upPct"),
+      upFill = $("upFill"), upNote = $("upNote");
+  var cancelUploadBtn = $("cancelUploadBtn");
+  var isTranscribing = false;
+  var whisperWorker = null;
+  var uploadJobSeq = 0;
+
+  /* Model preload state: the Whisper model starts downloading in the
+     background as soon as the app opens, so an upload can begin
+     transcribing immediately. "idle" | "loading" | "ready" | "error" */
+  var modelStatus = $("modelStatus"), modelStatusText = $("modelStatusText"),
+      modelPct = $("modelPct"), modelFill = $("modelFill"),
+      modelReady = $("modelReady"), modelRetry = $("modelRetry");
+  var modelState = "idle";
+  var modelShowTimer = null;
+
+  /* "Model downloaded" memory: the moment a download fully finishes, that
+     fact is saved on this device (localStorage flag). On every later open
+     the app first verifies the model files are really still in the
+     browser cache; when they are, no download is ever started again and
+     the download banner never appears — only the small "Model ready"
+     pill. The flag alone never triggers a download either: it only ever
+     suppresses the banner, so a past success is never announced twice. */
+  /* The model is now tanvir-voice2json/whisper-small-bn-onnx (~278 MB),
+     replacing the old Xenova/whisper-tiny (~40 MB). The downloaded-flag
+     key is versioned for the new model, so a finished tiny download is
+     never mistaken for the new model being ready. */
+  var MODEL_FLAG_KEY = "voice2json_model_downloaded_v2_small_bn";
+  var OLD_MODEL_FLAG_KEY = "voice2json_model_downloaded_v1";
+  var MODEL_ID_MARK = "whisper-small-bn-onnx";
+  var OLD_MODEL_MARKS = ["whisper-tiny", "Xenova/whisper-tiny"];
+  function modelFlagGet(){
+    try { return window.localStorage.getItem(MODEL_FLAG_KEY) === "1"; }
+    catch (e) { return false; }
+  }
+  function modelFlagSet(){
+    try { window.localStorage.setItem(MODEL_FLAG_KEY, "1"); } catch (e) {}
+  }
+  function isOldModelUrl(url){
+    if (!url) return false;
+    for (var i = 0; i < OLD_MODEL_MARKS.length; i++) {
+      if (url.indexOf(OLD_MODEL_MARKS[i]) !== -1) return true;
+    }
+    return false;
+  }
+  /* One-time cleanup of the old whisper-tiny model: delete every cached
+     tiny file (and its downloaded-flag) so it stops wasting ~40 MB of
+     space next to the new ~278 MB model. Runs once per device — after
+     the first sweep a marker is stored and later opens skip it. */
+  var OLD_CACHE_PURGED_KEY = "voice2json_tiny_cache_purged_v1";
+  function purgeOldTinyCache(){
+    try { window.localStorage.removeItem(OLD_MODEL_FLAG_KEY); } catch (e) {}
+    var already = false;
+    try { already = window.localStorage.getItem(OLD_CACHE_PURGED_KEY) === "1"; } catch (e) {}
+    if (already) return Promise.resolve();
+    function markDone(){
+      try { window.localStorage.setItem(OLD_CACHE_PURGED_KEY, "1"); } catch (e) {}
+    }
+    if (!("caches" in window) || !window.caches) { markDone(); return Promise.resolve(); }
+    return window.caches.keys().then(function(names){
+      var jobs = names.map(function(name){
+        return window.caches.open(name).then(function(cache){
+          return cache.keys().then(function(reqs){
+            var dels = [];
+            (reqs || []).forEach(function(r){
+              if (r && isOldModelUrl(r.url)) dels.push(cache.delete(r));
+            });
+            return Promise.all(dels);
+          });
+        }).catch(function(){});
+      });
+      return Promise.all(jobs);
+    }).then(markDone).catch(markDone);
+  }
+  function checkModelInCache(){
+    // Resolves true  = the model files are verifiably in the browser cache,
+    //         false = they are definitely not there (never downloaded, or
+    //                 the cache was cleared / only partially downloaded),
+    //         null  = the cache cannot be inspected in this browser.
+    if (!("caches" in window) || !window.caches) return Promise.resolve(null);
+    return window.caches.keys().then(function(names){
+      var jobs = names.map(function(name){
+        return window.caches.open(name).then(function(cache){
+          return cache.keys();
+        }).then(function(reqs){
+          var files = 0, hasWeights = false;
+          (reqs || []).forEach(function(r){
+            if (r && r.url && r.url.indexOf(MODEL_ID_MARK) !== -1) {
+              files++;
+              if (/\.onnx($|\?)/.test(r.url)) hasWeights = true;
+            }
+          });
+          // Fully downloaded means the ONNX weights are present together
+          // with the config/tokenizer files — a partial cache left behind
+          // by an interrupted download does not count as downloaded.
+          return hasWeights && files >= 3;
+        }).catch(function(){ return false; });
+      });
+      return Promise.all(jobs).then(function(res){
+        return res.indexOf(true) !== -1;
+      });
+    }).catch(function(){ return null; });
+  }
+
+  /* Whisper (transformers.js) takes the language as an ISO 639-1 code —
+     "bn", "en", … — never the language name. This map used to send names
+     ("bengali"), which the model ignored: Bengali audio then came back
+     as garbled English. Keys come from the dropdown's BCP-47 value
+     (bn-BD → bn); the values are the ISO codes sent to the worker. */
+  var WHISPER_LANGS = {
+    en: "en", bn: "bn", hi: "hi", es: "es", fr: "fr",
+    de: "de", ar: "ar", ja: "ja", zh: "zh"
+  };
+
+  function setUploadUI(on){
+    isTranscribing = on;
+    micBtn.disabled = on;
+    uploadBtn.disabled = on;
+    $("clearBtn").disabled = on;
+    upProgress.classList.toggle("show", on);
+    if (!state.isRecording) langSelect.disabled = on;
+    if (on) {
+      // The upload progress panel takes over from the model banner.
+      if (modelShowTimer) { clearTimeout(modelShowTimer); modelShowTimer = null; }
+      modelStatus.classList.remove("show");
+    }
+  }
+  function setProgress(label, pct, note){
+    upLabel.textContent = label;
+    if (typeof pct === "number") {
+      upFill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+      upPct.textContent = Math.round(pct) + "%";
+    } else {
+      upPct.textContent = "";
+    }
+    if (typeof note === "string") upNote.textContent = note;
+  }
+
+  /* All Whisper work — library load, model download and ONNX inference —
+     runs inside a Web Worker (whisper-worker.js), never on this main
+     thread, so the UI cannot freeze while an upload is transcribed. The
+     worker talks back only through postMessage: model-download %, per-chunk
+     progress, and finished segments with timestamps. Cancel terminates the
+     worker and restores the UI.
+
+     On top of that, the model is preloaded in the background the moment the
+     app opens: a slim banner shows the ~278 MB download progress and removes
+     itself the instant the model is ready, leaving only a small
+     "Model ready" pill. An upload that arrives mid-download simply queues
+     behind the same load inside the worker, then starts transcribing. */
+  function ensureWorker(){
+    if (whisperWorker) return whisperWorker;
+    var w = null;
+    try {
+      w = new Worker("whisper-worker.js", { type: "module" });
+    } catch (e) { w = null; }
+    if (w) {
+      w.onmessage = onModelMessage;
+      w.onerror = function(){ setModelError("Whisper worker stopped unexpectedly."); };
+      whisperWorker = w;
+    }
+    return w;
+  }
+  function onModelMessage(ev){
+    var m = ev.data || {};
+    if (m.type === "progress") {
+      if (m.stage === "download") setModelProgress(m.pct);
+      else setModelProgress(null);
+    } else if (m.type === "ready") {
+      setModelReady();
+    } else if (m.type === "preload-error" || m.type === "error") {
+      setModelError(m.message);
+    }
+  }
+  function setModelProgress(pct){
+    if (modelState === "ready") return;
+    // A past download already finished and is on record: the download
+    // banner must never come back, whatever progress events arrive now
+    // (e.g. a silent background re-fetch after the OS cleared the cache).
+    // Only a genuine failure may surface again — via the Retry button.
+    if (modelFlagGet()) return;
+    modelState = "loading";
+    modelStatus.classList.remove("error");
+    modelRetry.style.display = "none";
+    modelStatusText.textContent = "বাংলা Whisper মডেল ডাউনলোড হচ্ছে (~278 MB) — একবার নামলেই পরের বার আর নামাতে হবে না";
+    if (typeof pct === "number") {
+      modelFill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+      modelPct.textContent = Math.round(pct) + "%";
+    }
+    // Delay showing the banner a moment: when the model is already cached
+    // the load finishes almost instantly and no banner ever appears.
+    if (!modelStatus.classList.contains("show") && !modelShowTimer) {
+      modelShowTimer = setTimeout(function(){
+        modelShowTimer = null;
+        if (modelState === "loading" && !isTranscribing) modelStatus.classList.add("show");
+      }, 700);
+    }
+  }
+  function setModelReady(){
+    modelState = "ready";
+    // Remember the finished download on this device for good: from now on
+    // the app opens straight to this pill and never downloads again.
+    modelFlagSet();
+    if (modelShowTimer) { clearTimeout(modelShowTimer); modelShowTimer = null; }
+    modelStatus.classList.remove("show");
+    modelReady.style.display = "inline-flex";
+  }
+  function setModelError(msg){
+    if (isTranscribing) return; // an active job reports its own errors
+    modelState = "error";
+    if (modelShowTimer) { clearTimeout(modelShowTimer); modelShowTimer = null; }
+    modelReady.style.display = "none";
+    modelStatus.classList.add("show");
+    modelStatus.classList.add("error");
+    modelStatusText.textContent = "মডেল ডাউনলোড হয়নি — ইন্টারনেট চেক করে আবার চেষ্টা করো।";
+    modelPct.textContent = "";
+    modelRetry.style.display = "inline-flex";
+  }
+  function resetModelState(){
+    modelState = "idle";
+    if (modelShowTimer) { clearTimeout(modelShowTimer); modelShowTimer = null; }
+    modelStatus.classList.remove("show");
+    modelStatus.classList.remove("error");
+    modelReady.style.display = "none";
+    modelFill.style.width = "0%";
+    modelPct.textContent = "";
+  }
+  function preloadModel(){
+    if (modelState === "ready" || modelState === "loading") return;
+    var w = ensureWorker();
+    if (!w) { setModelError("Web Worker is not supported in this browser."); return; }
+    modelState = "loading";
+    setModelProgress(null);
+    try {
+      w.postMessage({ type: "preload" });
+    } catch (e) {
+      setModelError("Model preload could not start.");
+    }
+  }
+  /* Startup / recovery entry point: verify the cache BEFORE starting
+     anything. When the model is verifiably still cached, go straight to
+     the "Model ready" pill — no worker is spawned, no download starts,
+     no banner can appear. When the cache cannot be inspected but a past
+     success is on record, trust the record the same way. Only a genuine
+     cache miss falls through to the one real download in preloadModel()
+     (with the flag set it stays silent; the banner is for first runs). */
+  function warmUpModel(){
+    if (modelState === "ready" || modelState === "loading") return;
+    // First sweep away any leftover whisper-tiny cache, then check for
+    // the new model — the old files must not sit beside the new ones.
+    purgeOldTinyCache().then(function(){
+      return checkModelInCache();
+    }).then(function(cached){
+      if (modelState === "ready" || modelState === "loading") return;
+      if (cached === true) {
+        modelFlagSet(); // heal the record if it was ever lost
+        setModelReady();
+        return;
+      }
+      if (cached === null && modelFlagGet()) {
+        setModelReady();
+        return;
+      }
+      preloadModel();
+    });
+  }
+  modelRetry.addEventListener("click", function(){
+    killWorker();
+    resetModelState();
+    preloadModel();
+  });
+
+  function killWorker(){
+    if (whisperWorker) {
+      try { whisperWorker.terminate(); } catch (e) {}
+      whisperWorker = null;
+    }
+  }
+  function finishUpload(){
+    setUploadUI(false);
+    statusText.textContent = "Ready";
+  }
+  cancelUploadBtn.addEventListener("click", function(){
+    if (!isTranscribing) return;
+    uploadJobSeq++; // invalidate any decode still in flight
+    killWorker();
+    finishUpload();
+    showToast("Transcription cancelled.", "info");
+    // Terminating the worker drops the in-memory model — warm it up again
+    // from the browser cache so the next upload starts instantly. The
+    // cache check runs first, so a cached model only brings the ready
+    // pill back; nothing is downloaded again.
+    resetModelState();
+    warmUpModel();
+  });
+
+  function decodeAudioFile(file){
+    return file.arrayBuffer().then(function(buf){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) throw new Error("AudioContext is not supported in this browser.");
+      var ctx = new AC();
+      return ctx.decodeAudioData(buf.slice(0)).then(function(audioBuf){
+        if (ctx.close) ctx.close();
+        var rate = 16000;
+        var len = Math.max(1, Math.ceil(audioBuf.duration * rate));
+        var offline = new OfflineAudioContext(1, len, rate);
+        var src = offline.createBufferSource();
+        src.buffer = audioBuf;
+        src.connect(offline.destination);
+        src.start(0);
+        return offline.startRendering().then(function(rendered){
+          return { samples: rendered.getChannelData(0), duration: audioBuf.duration };
+        });
+      });
+    });
+  }
+
+  function handleAudioFile(file){
+    setUploadUI(true);
+    statusText.textContent = "Transcribing";
+    var jobId = ++uploadJobSeq;
+    setProgress("Decoding audio…", 0, "ফাইল পড়া হচ্ছে — 16kHz-এ রূপান্তর করা হচ্ছে।");
+    // No auto-detect: the whisper-small-bn model cannot detect the
+    // language itself, so the picked language always goes as its ISO
+    // code — বাংলা (bn-BD → "bn") by default.
+    var langKey = (state.language || "bn-BD").slice(0, 2).toLowerCase();
+    var whisperLang = WHISPER_LANGS[langKey] || "bn";
+
+    decodeAudioFile(file).then(function(decoded){
+      if (jobId !== uploadJobSeq) return; // cancelled while decoding
+      setProgress("Loading Whisper model…", 0,
+        "মডেল worker-এ লোড হচ্ছে — ট্রান্সক্রিপশন আলাদা থ্রেডে চলবে, তাই অ্যাপ হ্যাং হবে না।");
+      var worker = ensureWorker();
+      if (!worker) {
+        throw new Error("Web Worker is not supported in this browser.");
+      }
+      var added = 0;
+      var settled = false;
+      worker.onmessage = function(ev){
+        var m = ev.data || {};
+        if (m.type === "ready") { setModelReady(); return; }
+        if (m.type === "progress") {
+          if (m.stage === "download") {
+            setProgress(
+              "Downloading Whisper model — " + (m.file || "model"),
+              m.pct,
+              "প্রথমবার মডেল ডাউনলোড হচ্ছে (~278 MB), একটু সময় লাগতে পারে। একবার নামলেই ব্রাউজারে থেকে যাবে — পরের বার আর নামাতে হবে না।"
+            );
+          } else if (m.stage === "transcribe") {
+            setProgress(
+              "Transcribing chunk " + m.chunk + " of " + m.total + "…",
+              m.pct,
+              "ট্রান্সক্রিপশন worker-এ চলছে — অ্যাপ আগের মতোই চলবে, চাইলে Cancel করতে পারো।"
+            );
+          } else {
+            setProgress("Loading Whisper model…", null,
+              "মডেল worker-এ লোড হচ্ছে — ট্রান্সক্রিপশন আলাদা থ্রেডে চলবে, তাই অ্যাপ হ্যাং হবে না।");
+          }
+        } else if (m.type === "segments") {
+          (m.segments || []).forEach(function(sg){
+            state.segments.push({
+              start: sg.start, end: sg.end, text: sg.text,
+              confidence: 0.9, speaker: "Speaker 1"
+            });
+            added++;
+          });
+          state.segments.sort(function(a, b){ return a.start - b.start; });
+          if (m.duration > state.duration) {
+            state.duration = m.duration;
+            elapsedBefore = state.duration;
+            timerEl.textContent = fmtClock(state.duration);
+          }
+          if (state.segments.length) {
+            lastFinalEnd = state.segments[state.segments.length - 1].end;
+          }
+          setProgress(
+            "Transcribing chunk " + m.chunk + " of " + m.total + "…",
+            m.pct,
+            "ট্রান্সক্রিপশন worker-এ চলছে — অ্যাপ আগের মতোই চলবে, চাইলে Cancel করতে পারো।"
+          );
+          renderAll();
+        } else if (m.type === "done") {
+          if (settled) return;
+          settled = true;
+          setModelReady();
+          finishUpload();
+          if (added > 0) {
+            showToast("Transcription complete — " + added + " segment(s) added from \u201C" + file.name + "\u201D", "success");
+            saveToHistory("আপলোড: " + file.name);
+          } else {
+            showToast("No speech was detected in \u201C" + file.name + "\u201D.", "error");
+          }
+        } else if (m.type === "error") {
+          if (settled) return;
+          settled = true;
+          killWorker();
+          finishUpload();
+          showToast("Transcription failed: " + (m.message || "unknown error"), "error");
+          resetModelState();
+          warmUpModel();
+        }
+      };
+      worker.onerror = function(ev){
+        if (settled) return;
+        settled = true;
+        killWorker();
+        finishUpload();
+        var detail = (ev && ev.message) ? " — " + ev.message : "";
+        showToast("Transcription failed: the transcription worker stopped" + detail + ".", "error");
+        resetModelState();
+        warmUpModel();
+      };
+      var samples = decoded.samples;
+      worker.postMessage(
+        { type: "transcribe", samples: samples, language: whisperLang },
+        [samples.buffer]
+      );
+    }).catch(function(err){
+      if (jobId !== uploadJobSeq) return; // cancelled meanwhile
+      killWorker();
+      finishUpload();
+      var msg = (err && err.message) ? err.message : String(err);
+      showToast("Transcription failed: " + msg, "error");
+    });
+  }
+
+  uploadBtn.addEventListener("click", function(){
+    fileInput.click();
+  });
+  fileInput.addEventListener("change", function(){
+    var file = (fileInput.files && fileInput.files.length) ? fileInput.files[0] : null;
+    fileInput.value = "";
+    if (!file) return;
+    if (isTranscribing) return;
+    if (state.isRecording) {
+      showToast("Stop the recording first, then upload a file.", "error");
+      return;
+    }
+    handleAudioFile(file);
+  });
+
+  /* ---------------- History ----------------
+     Every finished job is saved automatically on this device only
+     (browser storage — no account, no server), so closing and
+     reopening the app never loses a transcript. Tapping an entry
+     reopens it in the transcript + export panels. */
+  var HISTORY_KEY = "voice2json_history_v1";
+  var HISTORY_MAX = 50;
+  var historyItems = loadHistory();
+  var currentHistoryId = null;   // entry currently open on screen, if any
+  var lastSavedSignature = "";   // dedupe: identical content is not saved twice
+  var historyListEl = $("historyList"), historyCountEl = $("historyCount"),
+      historyCountBadge = $("historyCountBadge"), clearHistoryBtn = $("clearHistoryBtn");
+
+  function loadHistory(){
+    try {
+      var raw = window.localStorage.getItem(HISTORY_KEY);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(function(it){
+        return it && Array.isArray(it.segments) && it.segments.length;
+      });
+    } catch (e) { return []; }
+  }
+  function persistHistory(){
+    try {
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(historyItems));
+      return true;
+    } catch (e) { return false; }
+  }
+  function historySignature(segs, lang, dur){
+    return lang + "|" + Math.round(dur || 0) + "|" + segs.map(function(s){
+      return s.start.toFixed(1) + "-" + s.end.toFixed(1) + ":" + s.text;
+    }).join("~");
+  }
+  function langLabel(code){
+    for (var i = 0; i < langSelect.options.length; i++) {
+      if (langSelect.options[i].value === code) return langSelect.options[i].text;
+    }
+    // Entries saved by older versions may say "auto" — show them as বাংলা.
+    return code === "auto" ? "বাংলা (Bangladesh)" : (code || "");
+  }
+  function fmtHistoryDate(iso){
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    try {
+      return d.toLocaleString("en-GB", {
+        day: "numeric", month: "short", year: "numeric",
+        hour: "numeric", minute: "2-digit", hour12: true
+      });
+    } catch (e) { return d.toLocaleString(); }
+  }
+  var HIST_ICONS = {
+    clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>',
+    timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>',
+    segs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'
+  };
+  function metaSpan(icon, text){
+    var s = document.createElement("span");
+    s.innerHTML = icon;
+    s.appendChild(document.createTextNode(text));
+    return s;
+  }
+  function renderHistory(){
+    historyCountEl.textContent = historyItems.length + (historyItems.length === 1 ? " saved" : " saved");
+    historyCountBadge.textContent = historyItems.length;
+    clearHistoryBtn.disabled = historyItems.length === 0;
+    historyListEl.innerHTML = "";
+    if (!historyItems.length) {
+      var empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width:44px;height:44px;color:rgba(139,92,246,.5);margin-bottom:12px"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>';
+      var ep = document.createElement("p");
+      ep.textContent = "এখনো কোনো কাজ সেইভ হয়নি। একটা recording বা upload শেষ হলেই সেটা নিজে নিজে এখানে সেইভ হয়ে যাবে।";
+      empty.appendChild(ep);
+      historyListEl.appendChild(empty);
+      return;
+    }
+    historyItems.forEach(function(item){
+      var row = document.createElement("div");
+      row.className = "history-item" + (item.id === currentHistoryId ? " active" : "");
+      row.setAttribute("role", "button");
+      row.setAttribute("tabindex", "0");
+      row.setAttribute("aria-label", "Open saved transcript from " + fmtHistoryDate(item.createdAt));
+
+      var main = document.createElement("div");
+      main.className = "history-main";
+      var prev = document.createElement("p");
+      prev.className = "history-preview";
+      var firstText = (item.segments[0] && item.segments[0].text) ? item.segments[0].text : "";
+      prev.textContent = firstText;
+      prev.title = firstText;
+      var meta = document.createElement("div");
+      meta.className = "history-meta";
+      meta.appendChild(metaSpan(HIST_ICONS.clock, fmtHistoryDate(item.createdAt)));
+      meta.appendChild(metaSpan(HIST_ICONS.globe, langLabel(item.language)));
+      meta.appendChild(metaSpan(HIST_ICONS.timer, "অডিও " + fmtClock(item.duration || 0)));
+      meta.appendChild(metaSpan(HIST_ICONS.segs, item.segments.length + (item.segments.length === 1 ? " segment" : " segments")));
+      if (item.source) meta.appendChild(metaSpan(HIST_ICONS.segs, item.source));
+      var hint = document.createElement("div");
+      hint.className = "history-open-hint";
+      hint.textContent = item.id === currentHistoryId ? "এখন এটাই খোলা আছে" : "খুলতে চাপ দাও →";
+      main.appendChild(prev); main.appendChild(meta); main.appendChild(hint);
+
+      var del = document.createElement("button");
+      del.className = "history-del";
+      del.type = "button";
+      del.setAttribute("aria-label", "Delete this saved transcript");
+      del.innerHTML = HIST_ICONS.trash;
+      del.addEventListener("click", function(e){
+        e.stopPropagation();
+        askHistoryConfirm(
+          "এই কাজটা মুছে ফেলবে?",
+          "“" + (firstText.length > 60 ? firstText.slice(0, 60) + "…" : firstText) + "” — এই transcript-টা History থেকে মুছে যাবে। এটা ফেরানো যাবে না।",
+          function(){ deleteHistoryEntry(item.id); }
+        );
+      });
+
+      row.appendChild(main); row.appendChild(del);
+      row.addEventListener("click", function(){ openHistoryEntry(item.id); });
+      row.addEventListener("keydown", function(e){
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openHistoryEntry(item.id); }
+      });
+      historyListEl.appendChild(row);
+    });
+  }
+  function saveToHistory(sourceLabel, silent){
+    if (!state.segments.length) return;
+    var sig = historySignature(state.segments, state.language, state.duration);
+    if (sig === lastSavedSignature) return;
+    var snapshot = state.segments.map(function(s){
+      return { start: s.start, end: s.end, text: s.text, confidence: s.confidence, speaker: s.speaker };
+    });
+    var existing = null;
+    if (currentHistoryId) {
+      for (var i = 0; i < historyItems.length; i++) {
+        if (historyItems[i].id === currentHistoryId) { existing = historyItems[i]; break; }
+      }
+    }
+    if (existing) {
+      existing.segments = snapshot;
+      existing.language = state.language;
+      existing.duration = state.duration;
+      existing.updatedAt = new Date().toISOString();
+    } else {
+      var entry = {
+        id: "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+        createdAt: new Date().toISOString(),
+        language: state.language,
+        duration: state.duration,
+        source: sourceLabel || "",
+        segments: snapshot
+      };
+      historyItems.unshift(entry);
+      if (historyItems.length > HISTORY_MAX) historyItems.length = HISTORY_MAX;
+      currentHistoryId = entry.id;
+    }
+    lastSavedSignature = sig;
+    if (persistHistory()) {
+      if (!silent) showToast("History-তে সেইভ হয়েছে — অ্যাপ বন্ধ করলেও থেকে যাবে", "success");
+    } else if (!silent) {
+      showToast("History সেইভ করা যায়নি — ফোনের storage ভরে গেছে হতে পারে।", "error");
+    }
+    renderHistory();
+  }
+  function syncCurrentHistoryEntry(){
+    // After an on-screen edit of an opened entry, keep its saved copy in step.
+    if (!currentHistoryId || !state.segments.length) return;
+    var sig = historySignature(state.segments, state.language, state.duration);
+    if (sig === lastSavedSignature) return;
+    for (var i = 0; i < historyItems.length; i++) {
+      if (historyItems[i].id === currentHistoryId) {
+        historyItems[i].segments = state.segments.map(function(s){
+          return { start: s.start, end: s.end, text: s.text, confidence: s.confidence, speaker: s.speaker };
+        });
+        historyItems[i].language = state.language;
+        historyItems[i].duration = state.duration;
+        historyItems[i].updatedAt = new Date().toISOString();
+        break;
+      }
+    }
+    lastSavedSignature = sig;
+    persistHistory();
+    renderHistory();
+  }
+  function openHistoryEntry(id){
+    var item = null;
+    for (var i = 0; i < historyItems.length; i++) {
+      if (historyItems[i].id === id) { item = historyItems[i]; break; }
+    }
+    if (!item) return;
+    if (state.isRecording) { showToast("আগে recording বন্ধ করো, তারপর History খোলো।", "error"); return; }
+    if (isTranscribing) { showToast("আগে চলমান transcription শেষ হতে দাও।", "info"); return; }
+    stopTimer();
+    state.segments = item.segments.map(function(s){
+      return { start: s.start, end: s.end, text: s.text, confidence: s.confidence, speaker: s.speaker || "Speaker 1" };
+    });
+    // Older entries may still carry "auto" — that option no longer
+    // exists, so they reopen as বাংলা (bn-BD), the model default.
+    state.language = isLangOption(item.language) ? item.language : "bn-BD";
+    for (var j = 0; j < langSelect.options.length; j++) {
+      if (langSelect.options[j].value === state.language) { langSelect.selectedIndex = j; break; }
+    }
+    langSelect.value = state.language;
+    // The reopened entry's language becomes the remembered choice too.
+    state.lastLanguage = state.language;
+    persistLangPref();
+    state.duration = item.duration || (state.segments.length ? state.segments[state.segments.length - 1].end : 0);
+    elapsedBefore = state.duration;
+    timerEl.textContent = fmtClock(state.duration);
+    lastFinalEnd = state.segments.length ? state.segments[state.segments.length - 1].end : -10;
+    currentHistoryId = item.id;
+    lastSavedSignature = historySignature(state.segments, state.language, state.duration);
+    renderAll();
+    renderHistory();
+    showMainScreen();
+    showToast("History থেকে খোলা হয়েছে — " + fmtHistoryDate(item.createdAt), "success");
+    var tCard = document.querySelector('section[aria-label="Live transcript"]');
+    if (tCard && tCard.scrollIntoView) tCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function deleteHistoryEntry(id){
+    historyItems = historyItems.filter(function(it){ return it.id !== id; });
+    if (currentHistoryId === id) currentHistoryId = null;
+    persistHistory();
+    renderHistory();
+    showToast("History থেকে মুছে ফেলা হয়েছে।", "success");
+  }
+  /* History confirm modal (single delete + delete all share it) */
+  var historyConfirmModal = $("historyConfirmModal");
+  var pendingHistoryAction = null;
+  function askHistoryConfirm(title, text, action){
+    $("historyConfirmTitle").textContent = title;
+    $("historyConfirmText").textContent = text;
+    pendingHistoryAction = action;
+    historyConfirmModal.classList.add("open");
+  }
+  $("cancelHistoryConfirm").addEventListener("click", function(){
+    pendingHistoryAction = null;
+    historyConfirmModal.classList.remove("open");
+  });
+  historyConfirmModal.addEventListener("click", function(e){
+    if (e.target === historyConfirmModal) {
+      pendingHistoryAction = null;
+      historyConfirmModal.classList.remove("open");
+    }
+  });
+  $("confirmHistoryDelete").addEventListener("click", function(){
+    var action = pendingHistoryAction;
+    pendingHistoryAction = null;
+    historyConfirmModal.classList.remove("open");
+    if (action) action();
+  });
+  clearHistoryBtn.addEventListener("click", function(){
+    if (!historyItems.length) return;
+    askHistoryConfirm(
+      "সব History মুছে ফেলবে?",
+      "History-র সব " + historyItems.length + "টা সেইভ করা transcript মুছে যাবে। এটা ফেরানো যাবে না।",
+      function(){
+        historyItems = [];
+        currentHistoryId = null;
+        lastSavedSignature = "";
+        persistHistory();
+        renderHistory();
+        showToast("সব History মুছে ফেলা হয়েছে।", "success");
+      }
+    );
+  });
+  /* History is its own screen: the entry button swaps the main view for
+     the History screen; Back (or opening an entry) returns to the main
+     screen. No collapsible panel inside the main page anymore. */
+  var mainView = $("mainView"), historyView = $("historyView");
+  function showHistoryScreen(){
+    renderHistory();
+    mainView.style.display = "none";
+    historyView.hidden = false;
+    window.scrollTo(0, 0);
+  }
+  function showMainScreen(){
+    historyView.hidden = true;
+    mainView.style.display = "";
+  }
+  $("historyToggleBtn").addEventListener("click", showHistoryScreen);
+  $("historyBackBtn").addEventListener("click", showMainScreen);
+
+
+  /* ---------------- Clear ---------------- */
+  var modal = $("confirmModal");
+  $("clearBtn").addEventListener("click", function(){
+    if (!state.segments.length && state.duration === 0) {
+      showToast("Nothing to clear yet.", "info");
+      return;
+    }
+    modal.classList.add("open");
+  });
+  $("cancelClear").addEventListener("click", function(){ modal.classList.remove("open"); });
+  modal.addEventListener("click", function(e){ if (e.target === modal) modal.classList.remove("open"); });
+  $("confirmClear").addEventListener("click", function(){
+    if (state.isRecording) stopRecording();
+    state.segments = [];
+    lastFinalEnd = -10;
+    currentHistoryId = null;
+    lastSavedSignature = "";
+    resetTimer();
+    modal.classList.remove("open");
+    renderAll();
+    renderHistory();
+    showToast("Transcript cleared.", "success");
+  });
+
+  /* ---------------- Tabs ---------------- */
+  var tabs = document.querySelectorAll(".tab");
+  tabs.forEach(function(tab){
+    tab.addEventListener("click", function(){
+      tabs.forEach(function(t){ t.classList.remove("active"); });
+      tab.classList.add("active");
+      state.activeTab = tab.getAttribute("data-tab");
+      renderExport(false);
+    });
+  });
+
+  /* ---------------- Copy & Download ----------------
+     In a normal browser the export uses the classic Blob + <a download>
+     click. Inside the Android app (Capacitor WebView) that click is
+     silently ignored — no file ever lands on the phone — so when the
+     Capacitor native bridge is present, the file is written straight
+     into the phone's Downloads folder through the Filesystem plugin
+     and the user is told exactly where it went. If the bridge is
+     missing, the browser method runs as the fallback; if the native
+     write fails, the fallback runs too and an error is shown — a
+     download never fails silently. */
+  function browserDownload(content, filename, mime){
+    var blob = new Blob([content], { type: (mime || "text/plain") + ";charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 500);
+  }
+  function nativeFilesystem(){
+    var cap = window.Capacitor;
+    if (!cap || !cap.Plugins || !cap.Plugins.Filesystem) return null;
+    if (typeof cap.isNativePlatform === "function" && !cap.isNativePlatform()) return null;
+    return cap.Plugins.Filesystem;
+  }
+  function blobToBase64(blob){
+    return new Promise(function(resolve, reject){
+      var reader = new FileReader();
+      reader.onload = function(){
+        var s = String(reader.result || "");
+        var comma = s.indexOf(",");
+        resolve(comma >= 0 ? s.slice(comma + 1) : s);
+      };
+      reader.onerror = function(){
+        reject(reader.error || new Error("Could not read the export data."));
+      };
+      reader.readAsDataURL(blob);
+    });
+  }
+  function saveExportFile(content, filename, mime){
+    var FS = nativeFilesystem();
+    if (!FS) {
+      browserDownload(content, filename, mime);
+      showToast(filename + " downloaded", "success");
+      return;
+    }
+    var blob = new Blob([content], { type: (mime || "text/plain") + ";charset=utf-8" });
+    blobToBase64(blob).then(function(b64){
+      // Public Downloads folder first (external storage root + Download/);
+      // if the OS refuses that path, the app-visible Documents folder.
+      return FS.writeFile({
+        path: "Download/" + filename, data: b64,
+        directory: "EXTERNAL_STORAGE", recursive: true
+      }).catch(function(){
+        return FS.writeFile({ path: filename, data: b64, directory: "DOCUMENTS" });
+      });
+    }).then(function(){
+      showToast("Downloads-এ সেইভ হয়েছে: " + filename, "success");
+    }).catch(function(err){
+      var detail = (err && err.message) ? err.message : String(err || "");
+      try { browserDownload(content, filename, mime); } catch (e) {}
+      showToast("অ্যাপে সরাসরি সেইভ হয়নি (" + detail + ") — ব্রাউজার ডাউনলোড চেষ্টা করা হয়েছে।", "error");
+    });
+  }
+  function dateStamp(){
+    var d = new Date();
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+  copyBtn.addEventListener("click", function(){
+    var text = currentOutput();
+    function done(){ showToast(state.activeTab.toUpperCase() + " copied to clipboard", "success"); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function(){ fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  });
+  function fallbackCopy(text){
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+  downloadBtn.addEventListener("click", function(){
+    var ext = state.activeTab, mime = "text/plain";
+    if (ext === "json") mime = "application/json";
+    saveExportFile(currentOutput(), "voice2json-" + dateStamp() + "." + ext, mime);
+  });
+
+  /* ---------------- Init ---------------- */
+  loadLangPref(); // restore the remembered language (বাংলা bn-BD on first run)
+  renderAll();
+  renderHistory();
+  // First check whether the model is already in the browser cache (and
+  // whether a finished download is on record): if so, no download starts
+  // at all and only the small "Model ready" pill shows — on every later
+  // open, forever. The one real ~278 MB download runs only on a genuine
+  // first run (or after the cache was cleared), in the background.
+  warmUpModel();
+})();
+</script>
+</body>
+</html>
