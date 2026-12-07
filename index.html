@@ -352,6 +352,12 @@
   }
   .history-del:hover{background:rgba(239,68,68,.25)}
   .history-del svg{width:16px;height:16px}
+  .history-resume{flex:none;align-self:center;padding:8px 13px;font-size:13px;white-space:nowrap}
+  .history-status{
+    display:inline-flex;align-items:center;gap:5px;
+    background:rgba(234,179,8,.14);border:1px solid rgba(234,179,8,.4);color:#FDE68A;
+    font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;
+  }
   .history-note{font-size:12px;color:var(--faint);text-align:center;margin:16px 0 0;line-height:1.6}
   .history-clear-all{margin-left:auto}
 
@@ -615,7 +621,7 @@
     </button>
   </div>
   <div class="history-list" id="historyList"></div>
-  <p class="history-note">প্রতিটা কাজ শেষ হলেই নিজে নিজে এখানে সেইভ হয়ে যায়। যেকোনো একটায় চাপ দিলে ওই transcript মূল স্ক্রিনে খুলবে — লেখা দেখা, এডিট করা, JSON/SRT/TXT কপি ও ডাউনলোড করা যাবে।</p>
+  <p class="history-note">কাজ জমা দিলেই সেটা নিজে নিজে এখানে চলে আসে — শেষ হওয়ার অপেক্ষা করতে হয় না। কাজ চলাকালীনও যতটুকু হয়েছে ততটুকু অটো-সেইভ হয়, তাই মাঝপথে ফিরে গেলে, Cancel করলে বা অ্যাপ বন্ধ করলেও কাজ হারাবে না। থেমে যাওয়া কাজে "চালিয়ে যাও" চাপলে যেখানে থেমেছিল সেখান থেকেই বাকিটা আবার চলবে। যেকোনো একটায় চাপ দিলে ওই transcript মূল স্ক্রিনে খুলবে — লেখা দেখা, এডিট করা, JSON/SRT/TXT কপি ও ডাউনলোড করা যাবে।</p>
 </div>
 
 <footer>
@@ -951,6 +957,7 @@
   function startRecording(){
     if (isTranscribing) { showToast("Wait for the upload transcription to finish first.", "info"); return; }
     if (!SR) { showToast("Speech Recognition is not supported in this browser.", "error"); return; }
+    lastJobSource = "মাইক রেকর্ডিং";
     recognition = buildRecognition();
     sessionStartRef = performance.now() - elapsedBefore * 1000;
     wantRecording = true;
@@ -1035,6 +1042,9 @@
   var isTranscribing = false;
   var whisperWorker = null;
   var uploadJobSeq = 0;
+  var uploadAddedThisJob = 0;  // segments the running upload job has produced so far
+  var lastJobSource = "";      // label of the latest job (recording / upload), for the safety flush
+  var activeJobEntryId = null; // History entry owned by the running upload job, if any
 
   /* Model preload state: the Whisper model starts downloading in the
      background as soon as the app opens, so an upload can begin
@@ -1412,7 +1422,19 @@
     uploadJobSeq++; // invalidate any decode still in flight
     killWorker();
     finishUpload();
-    showToast("Transcription cancelled.", "info");
+    // The job's History entry stays "running" with its audio stored, so
+    // cancelling never throws the work away: History থেকে "চালিয়ে যাও"
+    // চাপলেই বাকি chunk গুলো আবার চলবে।
+    var hadJobEntry = !!activeJobEntryId;
+    activeJobEntryId = null;
+    if (uploadAddedThisJob > 0) {
+      showToast("Transcription cancelled — যতটুকু হয়েছে (" + uploadAddedThisJob + " segment) History-তে সেইভ আছে। 'চালিয়ে যাও' চাপলে বাকিটা চলবে।", "info");
+    } else if (hadJobEntry) {
+      showToast("Transcription cancelled — কাজটা History-তে আছে, 'চালিয়ে যাও' চাপলে আবার শুরু হবে।", "info");
+    } else {
+      showToast("Transcription cancelled.", "info");
+    }
+    uploadAddedThisJob = 0;
     // Terminating the worker drops the in-memory model — warm it up again
     // from the browser cache so the next upload starts instantly. The
     // cache check runs first, so a cached model only brings the ready
@@ -1442,10 +1464,60 @@
     });
   }
 
-  function handleAudioFile(file){
+  function handleAudioFile(file, opts){
     setUploadUI(true);
     statusText.textContent = "Transcribing";
     var jobId = ++uploadJobSeq;
+    uploadAddedThisJob = 0;
+    lastJobSource = "আপলোড: " + file.name;
+    /* The job enters History the moment it is submitted — before a
+       single segment exists — as a "running" entry. Every finished
+       chunk updates THIS entry, and finishing the job flips THIS entry
+       to "done": one job, one entry, never a duplicate. The audio
+       itself is kept in IndexedDB under the entry's id, so if the tab
+       is closed mid-job the entry can resume the remaining chunks from
+       History. A resumed job reuses its existing entry instead of
+       creating a new one. */
+    var jobEntryId = null;
+    var startChunk = 0;
+    if (opts && opts.resumeId) {
+      jobEntryId = opts.resumeId;
+      startChunk = opts.startChunk || 0;
+      currentHistoryId = jobEntryId;
+      lastSavedSignature = historySignature(state.segments, state.language, state.duration);
+    } else {
+      var newEntry = {
+        id: "h" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+        createdAt: new Date().toISOString(),
+        language: state.language,
+        duration: state.duration,
+        source: "আপলোড: " + file.name,
+        segments: state.segments.map(function(s){
+          return { start: s.start, end: s.end, text: s.text, confidence: s.confidence, speaker: s.speaker };
+        }),
+        status: "running",
+        chunksDone: 0,
+        totalChunks: 0,
+        fileName: file.name,
+        hasAudio: false
+      };
+      historyItems.unshift(newEntry);
+      if (historyItems.length > HISTORY_MAX) historyItems.length = HISTORY_MAX;
+      jobEntryId = newEntry.id;
+      currentHistoryId = jobEntryId;
+      lastSavedSignature = historySignature(state.segments, state.language, state.duration);
+      persistHistory();
+      renderHistory();
+      idbPutAudio(jobEntryId, file).then(function(ok){
+        if (!ok) return;
+        for (var hi = 0; hi < historyItems.length; hi++) {
+          if (historyItems[hi].id === jobEntryId) { historyItems[hi].hasAudio = true; break; }
+        }
+        persistHistory();
+        renderHistory();
+      });
+    }
+    activeJobEntryId = jobEntryId;
     setProgress("Decoding audio…", 0, "ফাইল পড়া হচ্ছে — 16kHz-এ রূপান্তর করা হচ্ছে।");
     // No auto-detect: the whisper-small-bn model cannot detect the
     // language itself, so the picked language always goes as its ISO
@@ -1487,7 +1559,7 @@
             setProgress(
               "Transcribing chunk " + m.chunk + " of " + m.total + "…",
               m.pct,
-              "ট্রান্সক্রিপশন worker-এ চলছে — অ্যাপ আগের মতোই চলবে, চাইলে Cancel করতে পারো।"
+              "ট্রান্সক্রিপশন worker-এ চলছে — অ্যাপ আগের মতোই চলবে, চাইলে Cancel করতে পারো। যতটুকু হয়েছে ততটুকু History-তে অটো-সেইভ হচ্ছে।"
             );
           } else {
             setProgress("Loading Whisper model…", null,
@@ -1513,14 +1585,27 @@
           setProgress(
             "Transcribing chunk " + m.chunk + " of " + m.total + "…",
             m.pct,
-            "ট্রান্সক্রিপশন worker-এ চলছে — অ্যাপ আগের মতোই চলবে, চাইলে Cancel করতে পারো।"
+            "ট্রান্সক্রিপশন worker-এ চলছে — অ্যাপ আগের মতোই চলবে, চাইলে Cancel করতে পারো। যতটুকু হয়েছে ততটুকু History-তে অটো-সেইভ হচ্ছে।"
           );
           renderAll();
+          // A submitted job lands in History the moment its first chunk
+          // arrives — not only when the whole file finishes. Every chunk
+          // silently updates the same entry, so going Back, cancelling,
+          // or even closing the tab mid-job never loses the part that
+          // was already transcribed.
+          uploadAddedThisJob = added;
+          noteChunkProgress(jobEntryId, m.chunk, m.total);
+          if (state.segments.length) saveToHistory("আপলোড: " + file.name, true);
         } else if (m.type === "done") {
           if (settled) return;
           settled = true;
           setModelReady();
           finishUpload();
+          // The entry created at submission is the one that finishes:
+          // flip it to "done" and drop the stored audio (no resume
+          // needed anymore) — never a second entry for the same job.
+          markJobEntryDone(jobEntryId);
+          activeJobEntryId = null;
           if (added > 0) {
             showToast("Transcription complete — " + added + " segment(s) added from \u201C" + file.name + "\u201D", "success");
             saveToHistory("আপলোড: " + file.name);
@@ -1530,9 +1615,10 @@
         } else if (m.type === "error") {
           if (settled) return;
           settled = true;
+          activeJobEntryId = null; // the entry stays "running" in History — resumable
           killWorker();
           finishUpload();
-          showToast("Transcription failed: " + (m.message || "unknown error"), "error");
+          showToast("Transcription failed: " + (m.message || "unknown error") + " — কাজটা History-তে আছে, 'চালিয়ে যাও' চাপলে আবার চেষ্টা হবে।", "error");
           resetModelState();
           warmUpModel();
         }
@@ -1540,6 +1626,7 @@
       worker.onerror = function(ev){
         if (settled) return;
         settled = true;
+        activeJobEntryId = null; // the entry stays "running" in History — resumable
         killWorker();
         finishUpload();
         var detail = (ev && ev.message) ? " — " + ev.message : "";
@@ -1549,11 +1636,12 @@
       };
       var samples = decoded.samples;
       worker.postMessage(
-        { type: "transcribe", samples: samples, language: whisperLang },
+        { type: "transcribe", samples: samples, language: whisperLang, startChunk: startChunk },
         [samples.buffer]
       );
     }).catch(function(err){
       if (jobId !== uploadJobSeq) return; // cancelled meanwhile
+      activeJobEntryId = null; // the entry stays "running" in History — resumable
       killWorker();
       finishUpload();
       var msg = (err && err.message) ? err.message : String(err);
@@ -1583,6 +1671,64 @@
      reopens it in the transcript + export panels. */
   var HISTORY_KEY = "voice2json_history_v1";
   var HISTORY_MAX = 50;
+
+  /* Job audio store (IndexedDB): when a job is submitted, its audio
+     file is kept here under the History entry's id. If the tab is
+     closed mid-job, the entry survives in History as "running" and
+     this audio is what "চালিয়ে যাও" (resume) re-decodes to run only
+     the remaining chunks. The audio is deleted when the job finishes,
+     and when its entry is deleted. All helpers fail soft (resolve
+     null/false) when IndexedDB is unavailable — the entry still saves,
+     it just cannot resume. */
+  var AUDIO_DB_NAME = "voice2json_audio_db_v1";
+  function idbOpen(){
+    return new Promise(function(resolve){
+      if (!("indexedDB" in window) || !window.indexedDB) { resolve(null); return; }
+      var req;
+      try { req = window.indexedDB.open(AUDIO_DB_NAME, 1); }
+      catch (e) { resolve(null); return; }
+      req.onupgradeneeded = function(){
+        try { req.result.createObjectStore("jobAudio"); } catch (e) {}
+      };
+      req.onsuccess = function(){ resolve(req.result); };
+      req.onerror = function(){ resolve(null); };
+      req.onblocked = function(){ resolve(null); };
+    });
+  }
+  function idbPutAudio(id, blob){
+    return idbOpen().then(function(db){
+      if (!db) return false;
+      return new Promise(function(resolve){
+        try {
+          var tx = db.transaction("jobAudio", "readwrite");
+          tx.objectStore("jobAudio").put(blob, id);
+          tx.oncomplete = function(){ resolve(true); };
+          tx.onerror = function(){ resolve(false); };
+          tx.onabort = function(){ resolve(false); };
+        } catch (e) { resolve(false); }
+      });
+    });
+  }
+  function idbGetAudio(id){
+    return idbOpen().then(function(db){
+      if (!db) return null;
+      return new Promise(function(resolve){
+        try {
+          var req = db.transaction("jobAudio", "readonly").objectStore("jobAudio").get(id);
+          req.onsuccess = function(){ resolve(req.result || null); };
+          req.onerror = function(){ resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    });
+  }
+  function idbDeleteAudio(id){
+    return idbOpen().then(function(db){
+      if (!db) return;
+      try { db.transaction("jobAudio", "readwrite").objectStore("jobAudio").delete(id); }
+      catch (e) {}
+    });
+  }
+
   var historyItems = loadHistory();
   var currentHistoryId = null;   // entry currently open on screen, if any
   var lastSavedSignature = "";   // dedupe: identical content is not saved twice
@@ -1596,7 +1742,12 @@
       var parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
       return parsed.filter(function(it){
-        return it && Array.isArray(it.segments) && it.segments.length;
+        // Finished jobs always have segments. A job still "running"
+        // (submitted, then the tab closed before the first chunk) may
+        // legitimately have none yet — it must survive the reload so
+        // it shows in History and can be resumed.
+        return it && Array.isArray(it.segments) &&
+          (it.segments.length > 0 || it.status === "running");
       });
     } catch (e) { return []; }
   }
@@ -1605,6 +1756,39 @@
       window.localStorage.setItem(HISTORY_KEY, JSON.stringify(historyItems));
       return true;
     } catch (e) { return false; }
+  }
+  function findHistoryEntry(id){
+    for (var i = 0; i < historyItems.length; i++) {
+      if (historyItems[i].id === id) return historyItems[i];
+    }
+    return null;
+  }
+  /* Per-chunk bookkeeping on the job's own entry: how many of the
+     chunks are done, so a later resume knows exactly where to pick up.
+     Persisted on every chunk — closing the tab between chunks loses
+     nothing. */
+  function noteChunkProgress(entryId, chunk, total){
+    var item = entryId ? findHistoryEntry(entryId) : null;
+    if (!item) return;
+    item.chunksDone = chunk;
+    if (total) item.totalChunks = total;
+    item.updatedAt = new Date().toISOString();
+    persistHistory();
+    renderHistory();
+  }
+  /* Job finished: the SAME entry created at submission flips to
+     "done" (never a new entry), and its stored audio is dropped —
+     a finished job needs no resume. */
+  function markJobEntryDone(entryId){
+    var item = entryId ? findHistoryEntry(entryId) : null;
+    if (item) {
+      item.status = "done";
+      if (item.totalChunks) item.chunksDone = item.totalChunks;
+      item.updatedAt = new Date().toISOString();
+      persistHistory();
+      renderHistory();
+    }
+    if (entryId) idbDeleteAudio(entryId);
   }
   function historySignature(segs, lang, dur){
     return lang + "|" + Math.round(dur || 0) + "|" + segs.map(function(s){
@@ -1668,10 +1852,25 @@
       var prev = document.createElement("p");
       prev.className = "history-preview";
       var firstText = (item.segments[0] && item.segments[0].text) ? item.segments[0].text : "";
+      if (!firstText) {
+        // A just-submitted job has no words yet — name it by its file
+        // instead of showing a blank row.
+        firstText = item.status === "running"
+          ? (item.fileName || item.source || "আপলোড করা কাজ") + " — কাজ চলছে, এখনো কোনো লেখা আসেনি"
+          : "(কোনো লেখা নেই)";
+      }
       prev.textContent = firstText;
       prev.title = firstText;
       var meta = document.createElement("div");
       meta.className = "history-meta";
+      if (item.status === "running") {
+        var chip = document.createElement("span");
+        chip.className = "history-status";
+        chip.textContent = item.totalChunks
+          ? "চলছে · chunk " + (item.chunksDone || 0) + "/" + item.totalChunks + " হয়েছে"
+          : "চলছে · মাত্র জমা হয়েছে";
+        meta.appendChild(chip);
+      }
       meta.appendChild(metaSpan(HIST_ICONS.clock, fmtHistoryDate(item.createdAt)));
       meta.appendChild(metaSpan(HIST_ICONS.globe, langLabel(item.language)));
       meta.appendChild(metaSpan(HIST_ICONS.timer, "অডিও " + fmtClock(item.duration || 0)));
@@ -1679,7 +1878,9 @@
       if (item.source) meta.appendChild(metaSpan(HIST_ICONS.segs, item.source));
       var hint = document.createElement("div");
       hint.className = "history-open-hint";
-      hint.textContent = item.id === currentHistoryId ? "এখন এটাই খোলা আছে" : "খুলতে চাপ দাও →";
+      hint.textContent = item.id === currentHistoryId
+        ? "এখন এটাই খোলা আছে"
+        : (item.status === "running" ? "যতটুকু হয়েছে দেখতে চাপ দাও →" : "খুলতে চাপ দাও →");
       main.appendChild(prev); main.appendChild(meta); main.appendChild(hint);
 
       var del = document.createElement("button");
@@ -1696,7 +1897,22 @@
         );
       });
 
-      row.appendChild(main); row.appendChild(del);
+      row.appendChild(main);
+      if (item.status === "running" && item.hasAudio && item.id !== activeJobEntryId) {
+        // Resume: re-decode the stored audio and run only the chunks
+        // that never finished (see resumeHistoryJob).
+        var resumeBtn = document.createElement("button");
+        resumeBtn.className = "btn btn-primary history-resume";
+        resumeBtn.type = "button";
+        resumeBtn.textContent = "চালিয়ে যাও";
+        resumeBtn.setAttribute("aria-label", "Resume this unfinished job");
+        resumeBtn.addEventListener("click", function(e){
+          e.stopPropagation();
+          resumeHistoryJob(item.id);
+        });
+        row.appendChild(resumeBtn);
+      }
+      row.appendChild(del);
       row.addEventListener("click", function(){ openHistoryEntry(item.id); });
       row.addEventListener("keydown", function(e){
         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openHistoryEntry(item.id); }
@@ -1763,7 +1979,7 @@
     persistHistory();
     renderHistory();
   }
-  function openHistoryEntry(id){
+  function openHistoryEntry(id, opts){
     var item = null;
     for (var i = 0; i < historyItems.length; i++) {
       if (historyItems[i].id === id) { item = historyItems[i]; break; }
@@ -1794,13 +2010,43 @@
     renderAll();
     renderHistory();
     showMainScreen();
-    showToast("History থেকে খোলা হয়েছে — " + fmtHistoryDate(item.createdAt), "success");
-    var tCard = document.querySelector('section[aria-label="Live transcript"]');
-    if (tCard && tCard.scrollIntoView) tCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!(opts && opts.silent)) {
+      showToast("History থেকে খোলা হয়েছে — " + fmtHistoryDate(item.createdAt), "success");
+      var tCard = document.querySelector('section[aria-label="Live transcript"]');
+      if (tCard && tCard.scrollIntoView) tCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+  /* Resume an unfinished ("running") job from History: load the entry
+     on screen, fetch its stored audio from IndexedDB, and run the
+     transcription again with startChunk = the chunks already done —
+     the worker skips those, so only the remaining chunks are
+     transcribed and appended to the same entry. */
+  function resumeHistoryJob(id){
+    var item = findHistoryEntry(id);
+    if (!item) return;
+    if (state.isRecording) { showToast("আগে recording বন্ধ করো, তারপর resume করো।", "error"); return; }
+    if (isTranscribing) { showToast("একটা transcription এখন চলছে — সেটা শেষ হলে resume করো।", "info"); return; }
+    idbGetAudio(id).then(function(blob){
+      if (!blob) {
+        showToast("এই কাজের অডিও আর ফোনে পাওয়া যাচ্ছে না — resume করা যাবে না।", "error");
+        return;
+      }
+      openHistoryEntry(id, { silent: true });
+      var file;
+      try {
+        file = new File([blob], item.fileName || "audio", { type: blob.type || "" });
+      } catch (e) {
+        file = blob;
+        try { file.name = item.fileName || "audio"; } catch (e2) {}
+      }
+      showToast("আগের কাজ আবার চালু হচ্ছে — যেখানে থেমেছিল সেখান থেকে চলবে।", "info");
+      handleAudioFile(file, { resumeId: id, startChunk: item.chunksDone || 0 });
+    });
   }
   function deleteHistoryEntry(id){
     historyItems = historyItems.filter(function(it){ return it.id !== id; });
     if (currentHistoryId === id) currentHistoryId = null;
+    idbDeleteAudio(id); // drop any stored resume audio with the entry
     persistHistory();
     renderHistory();
     showToast("History থেকে মুছে ফেলা হয়েছে।", "success");
@@ -1836,9 +2082,11 @@
       "সব History মুছে ফেলবে?",
       "History-র সব " + historyItems.length + "টা সেইভ করা transcript মুছে যাবে। এটা ফেরানো যাবে না।",
       function(){
+        var ids = historyItems.map(function(it){ return it.id; });
         historyItems = [];
         currentHistoryId = null;
         lastSavedSignature = "";
+        ids.forEach(function(x){ idbDeleteAudio(x); });
         persistHistory();
         renderHistory();
         showToast("সব History মুছে ফেলা হয়েছে।", "success");
@@ -1861,6 +2109,22 @@
   }
   $("historyToggleBtn").addEventListener("click", showHistoryScreen);
   $("historyBackBtn").addEventListener("click", showMainScreen);
+
+  /* Safety flush: the moment the page is hidden or about to close
+     (tab switch, app switch, tab closed), whatever is on screen is
+     written to History right away. Recording and upload chunks already
+     save as they arrive; this catches the gaps in between — an edit
+     not yet blurred, or segments captured since the last chunk — so a
+     job that was submitted once is never lost by leaving the page. */
+  function flushWorkToHistory(){
+    if (!state.segments.length) return;
+    syncCurrentHistoryEntry();
+    if (!currentHistoryId) saveToHistory(lastJobSource || "অটো সেইভ", true);
+  }
+  document.addEventListener("visibilitychange", function(){
+    if (document.visibilityState === "hidden") flushWorkToHistory();
+  });
+  window.addEventListener("pagehide", flushWorkToHistory);
 
 
   /* ---------------- Clear ---------------- */

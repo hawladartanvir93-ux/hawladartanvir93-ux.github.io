@@ -5,12 +5,16 @@
 
    Protocol (main thread -> worker):
      { type: "preload" }  — warm up the library + model in the background
-     { type: "transcribe", samples: Float32Array (16kHz mono), language: "bn" }
-                          — language is an ISO 639-1 code, never a name;
+     { type: "transcribe", samples: Float32Array (16kHz mono), language: "bn",
+       startChunk: n }    — language is an ISO 639-1 code, never a name;
                             null/absent means বাংলা: the model is
                             tanvir-voice2json/whisper-small-bn-onnx, a
                             Bengali model with NO auto-detect, so "bn" is
-                            always passed to the model
+                            always passed to the model. startChunk is
+                            optional: chunks before it were transcribed
+                            in an earlier session (their segments live in
+                            the History entry) and are skipped, so a
+                            resumed job continues where it stopped.
    Protocol (worker -> main thread):
      { type: "progress", stage: "loading" }
      { type: "ready" }  — model fully loaded (posted after a preload, and
@@ -264,6 +268,12 @@ self.onmessage = function (ev) {
      model has no auto-detect, so a language is always passed. */
   var rawLang = (msg.language == null) ? "" : String(msg.language).toLowerCase().split("-")[0];
   var language = /^[a-z]{2,3}$/.test(rawLang) ? rawLang : "bn";
+  /* Resume support: chunks with an index below startChunk were already
+     transcribed before the page was closed; their segments are saved in
+     the History entry, so they are skipped here and the job continues
+     from the first unfinished chunk. */
+  var startChunk = (typeof msg.startChunk === "number" && isFinite(msg.startChunk) && msg.startChunk > 0)
+    ? Math.floor(msg.startChunk) : 0;
   if (!samples || !samples.length) {
     self.postMessage({ type: "error", message: "No audio data was received." });
     return;
@@ -281,6 +291,7 @@ self.onmessage = function (ev) {
 
     function runChunk(idx) {
       return function () {
+        if (idx < startChunk) return; // done in an earlier session — segments already saved in History
         var startSample = idx * CHUNK;
         var chunk = samples.slice(startSample, startSample + CHUNK);
         var chunkStart = startSample / RATE;
